@@ -1,0 +1,19 @@
+{
+  "name": "logos",
+  "private": true,
+  "version": "0.0.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @logos/web",
+    "build": "npm run build -w @logos/core && npm run build -w @logos/web",
+    "test": "npm run build -w @logos/core && node --test packages/core/tests/*.test.mjs",
+    "typecheck": "npm run build -w @logos/core && npm run typecheck -w @logos/web",
+    "lint": "npm run lint -w @logos/web"
+  }
+}

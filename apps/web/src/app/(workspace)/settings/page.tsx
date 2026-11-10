@@ -1,0 +1,2 @@
+import { Panel, Screen } from '@/components/ui';
+export default function Settings(){return <Screen title="Nastavení" description="Integrace, oprávnění, limity AI, bezpečnost a stav provozu."><Panel title="Stav prostředí"><div className="listRow"><span>AI API</span><span className="muted">Nepřipojeno</span></div><div className="listRow"><span>Autentizace</span><span className="muted">Neimplementována</span></div><div className="listRow"><span>Databáze</span><span className="muted">Neimplementována</span></div></Panel></Screen>}
