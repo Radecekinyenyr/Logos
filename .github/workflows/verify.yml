@@ -8,12 +8,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - run: npm ci --ignore-scripts
+      # Lockfile must be regenerated and committed when package.json changes.
+      - run: npm ci
       - run: npm test
       - run: npm run typecheck
       - run: npm run lint
-      # No actual database connection is made during a dynamic Next.js build.
-      # This value must NEVER be used outside this disposable CI job.
+      # Disposable CI-only placeholders; never use for real sessions.
       - run: npm run build
         env:
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci

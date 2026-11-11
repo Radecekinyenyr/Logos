@@ -1,77 +1,94 @@
 # LOGOS — autentizace (pracovní implementace v PR)
 
-Tato etapa přidává přihlášení e-mail + heslo se serverově ověřovanou session. Zatím jde o **lokální vývojovou instalaci**. Před skutečným vzdáleným přístupem budou nutné end-to-end a bezpečnostní testy, reset účtu, TLS/VPN a provozní hardening.
+**Zatím pouze lokální vývoj.** Nejde o produkčně ověřenou autentizaci. Před vzdáleným přístupem jsou povinné testy, správné zálohování, HTTPS/VPN a proces obnovy přístupu.
 
-## Proč Better Auth
+## Co implementace obsahuje
 
-Používáme ověřovanou autentizační knihovnu místo vlastních tokenů a kryptografie. Authentikace a session jsou uloženy v PostgreSQL; knihovna řeší HTTP-only cookies, ochranu mutačních endpointů a expiraci. Hesla jsou hashována pomocí Argon2id; veřejná registrace je vypnutá. První účet se založí důvěryhodným CLI příkazem, nikoliv veřejným formulářem.
+- Better Auth + PostgreSQL, e-mail a heslo, databázová session.
+- Argon2id pro hashování hesel, `HttpOnly` session cookies a kontrola originu prostřednictvím Better Auth.
+- Veřejná registrace vypnutá; prvního admina vytvoří důvěryhodný CLI příkaz.
+- Vstup do dashboardu, ostatních pracovních stránek, TV dema a /api/private/ping vyžaduje DB session a roli admin.
+- Rate limit přihlášení 5 požadavků / 60 s pro vývojovou instalaci.
 
-Autorizační hranice MVP: validní DB session s rolí `admin`. Neznamená to hotové jemnozrnné oprávnění pro budoucí AI nástroje, zdroje a TV zařízení.
+To **není** systém jemnozrnných oprávnění pro AI, cloud nebo skutečný samostatný read-only televizní účet. Zobrazované hodnoty jsou stále ukázkové.
 
-## 1. PostgreSQL
+## Příprava MacBooku
 
-Připrav lokální PostgreSQL (např. Docker nebo Homebrew), databázi `logos_dev` a uživatele s právy vytvářet tabulky. Přístup k DB omez na localhost. Heslo a URL databáze nezadávej do Gitu.
+1. Nejdřív aktualizuj větev a závislosti:
 
-## 2. Lokální konfigurace
+```sh
+cd ~/Developer/Logos
+git fetch origin
+git switch --track origin/feature/auth-foundation
+npm install
+```
 
-Z kořene projektu:
+Důležité: změna `apps/web/package.json` vyžaduje nové `package-lock.json`. **Bez této aktualizace CI `npm ci` selže.** Soubor commitni do vývojové větve.
+
+2. Spusť lokální PostgreSQL. Příklad s Dockerem (nepoužívej tato demonstrační hesla pro reálná data):
+
+```sh
+docker run --name logos-postgres -e POSTGRES_USER=logos -e POSTGRES_PASSWORD=logos-dev-only -e POSTGRES_DB=logos_dev -p 127.0.0.1:5432:5432 -v logos-postgres-data:/var/lib/postgresql/data -d postgres:17
+```
+
+Pokud již PostgreSQL používáš, přizpůsob lokální přístup a nepřepisuj existující databáze.
+
+3. Zkopíruj konfiguraci a nastav skutečné hodnoty:
 
 ```sh
 cp .env.example apps/web/.env.local
 openssl rand -base64 48
 ```
 
-Zkopíruj vygenerovanou hodnotu do `BETTER_AUTH_SECRET` a uprav `DATABASE_URL` podle svého PostgreSQL. `BETTER_AUTH_URL` pro lokální vývoj ponech `http://localhost:3000`. Do produkce nikdy nepřenášej ukázkové hodnoty.
+Uprav `apps/web/.env.local`: `BETTER_AUTH_SECRET` = náhodná vygenerovaná hodnota, `DATABASE_URL` = lokální PostgreSQL URL, `BETTER_AUTH_URL=http://localhost:3000`. Konfiguraci nikdy necommituj. Vývojové URL s heslem nepatří do sdílených logů.
 
-## 3. Instalace a databázové migrace
+4. Spusť databázovou migraci z adresáře aplikace:
 
 ```sh
-npm install
 cd apps/web
 npx auth@latest migrate --config ./src/lib/auth.ts
-npx auth@latest check schema --config ./src/lib/auth.ts
+npx auth@latest check --config ./src/lib/auth.ts
 ```
 
-CLI by měl načítat `.env.local` z pracovního adresáře aplikace. Pokud hlásí chybějící konfiguraci, ověř načtení proměnných a neobcházej kontrolu použitím výchozího secretu.
+Před schválením migrace zkontroluj navrhované tabulky. Příkaz `migrate` vyžaduje dostupnou databázi. Pokud CLI nevidí `.env.local`, ověř načítání proměnných bez tisknutí secrets. Pro skutečné nasazení budeme migrace verzovat a zálohovat.
 
-**Před každou další produkční migrací:** zkontroluj vygenerované změny, zálohuj databázi a použij ověřenou migrační politiku. Automaticky neupravuj produkční DB bez kontroly.
-
-## 4. Vytvoření prvního účtu
-
-Z adresáře `apps/web`:
+5. Vytvoř jediného vývojového administrátora:
 
 ```sh
-npx auth@latest create-admin --config ./src/lib/auth.ts --email "tvuj@email.cz" --name "Logos operator" --role admin
+npx auth@latest create-admin --config ./src/lib/auth.ts --email "tvoje-adresa@example.com" --name "Logos operator" --role admin
 ```
 
-CLI vyžádá heslo interaktivně. NIKDY nepoužívej argument `--password` (zůstává v historii terminálu). Zvol dlouhé unikátní heslo. V aplikaci je veřejná registrace vypnutá.
+Nahraď e-mail vlastní adresou. Heslo zadej až na interaktivní výzvu. **Nikdy nedávej heslo do CLI argumentů ani do zdrojového kódu.** Výchozí instalace neumožňuje vytvořit další účet přes veřejný formulář.
 
-## 5. Spuštění
-
-Z kořene projektu:
+6. Z kořene projektu:
 
 ```sh
+cd ../..
+npm test
+npm run typecheck
+npm run lint
+npm run build
 npm run dev
 ```
 
-Otevři http://localhost:3000/login. Přístup do `/dashboard` a dalších privátních stránek musí vyžadovat session; `/tv` je zatím za stejnou session a zobrazuje pouze demo hodnoty. Režim pro samostatnou TV s omezeným read-only oprávněním bude až samostatná etapa.
+Otevři http://localhost:3000/login.
 
-## 6. Negativní kontroly
+## Ověření a bezpečnostní gate
 
-Při běžícím serveru z kořene projektu:
+Ve druhém terminálu, zatímco běží `npm run dev`:
 
 ```sh
 npm run auth:smoke -w @logos/web
 ```
 
-Ověří anonymní přesměrování všech privátních stránek, HTTP 401 na chráněném API a zablokovanou veřejnou registraci.
+Smoke test ověřuje nepřihlášené redirecty, HTTP 401 na privátním API a odmítnutí veřejné registrace. Dále je nutné ručně ověřit:
+- Správné přihlašovací údaje otevřou dashboard; chybné ne.
+- Po odhlášení jsou dashboard, TV i privátní API nedostupné.
+- Přihlášení šesti rychlými chybnými pokusy vede k omezení pokusů.
+- Session cookie je `HttpOnly`; při HTTPS používá `Secure`.
+- Změna nebo odstranění session v DB se projeví zamítnutím přístupu.
+- Záznamy chyb a testovací výstupy neobsahují hesla ani sessions.
 
-Dále ručně ověř:
-- špatné heslo je odmítnuto bez informace o existenci účtu;
-- správné heslo otevře dashboard;
-- po odhlášení není dostupný dashboard, TV ani privátní API;
-- po revokaci session v DB již není přístup platný;
-- 6 rychlých neúspěšných přihlášení má vyvolat rate limit;
-- v DevTools je session cookie `HttpOnly`, v nasazení pod HTTPS také `Secure`.
+Na GitHub se musí odeslat aktualizovaný `package-lock.json`, jinak `npm ci` v Actions selže.
 
-**Neimplementováno:** samoobslužný reset hesla, recovery flow, session-management UI, samostatná TV identita, E2E test s DB, produkční nasazení. Zatím nevkládej skutečná citlivá data a nevystavuj Logos přímo na internet.
+**Neimplementováno:** produkční reset hesla, ověření e-mailu a obnovy účtu, E2E integrační testy s reálnou DB, samostatné TV oprávnění, MFA, per-resource policy. Zatím nepoužívat reálná osobní data ani přímý veřejný internet.
