@@ -8,9 +8,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      # Initial bootstrap only; change to `npm ci` immediately after committing package-lock.json.
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run typecheck
       - run: npm run lint
+      # No actual database connection is made during a dynamic Next.js build.
+      # This value must NEVER be used outside this disposable CI job.
       - run: npm run build
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+          BETTER_AUTH_URL: http://localhost:3000
+          BETTER_AUTH_SECRET: ci-only-placeholder-not-for-real-sessions-000000000000
