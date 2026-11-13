@@ -1,2 +1,20 @@
-import Link from 'next/link';
-export default function LoginPreview(){return <main className="loginCanvas"><div className="loginPanel"><div className="brand large">◈ LOGOS</div><p className="eyebrow">PŘIHLAŠOVACÍ OBRAZOVKA — NEAKTIVNÍ NÁVRH</p><h1>Vítej zpět</h1><p className="muted">Skutečné přihlášení bude implementováno bezpečně na serveru. Tento formulář nic neodesílá.</p><label>E-mail<input disabled type="email" placeholder="vas@email.cz" autoComplete="off" /></label><label>Heslo<input disabled type="password" placeholder="••••••••" autoComplete="off" /></label><button disabled aria-disabled="true">Přihlášení zatím není dostupné</button><Link className="textLink" href="/dashboard">Pokračovat do nechráněného dema</Link></div></main>}
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { LoginForm } from '@/components/login-form';
+import { getOperatorSession } from '@/lib/session';
+
+export const dynamic = 'force-dynamic';
+
+export default async function LoginPage() {
+  const session = await getOperatorSession(await headers());
+  if (session) redirect('/dashboard');
+  return <main className="loginCanvas">
+    <div className="loginPanel">
+      <div className="brand large">◈ LOGOS</div>
+      <p className="eyebrow">BEZPEČNÉ PŘIHLÁŠENÍ</p>
+      <h1>Vítej zpět</h1>
+      <p className="muted">Přihlas se do svého osobního pracovního prostoru.</p>
+      <LoginForm />
+    </div>
+  </main>;
+}

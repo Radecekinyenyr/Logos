@@ -14,7 +14,7 @@
 
 ## Invarianty
 
-1. Ověřená serverová session; pouze vybrané routy po autentizaci. Password hash Argon2id přes ověřenou knihovnu, rate limiting, bezpečné HTTP-only cookies, CSRF ochrana tam, kde relevantní, a reset přístupu. Tohle je **úkol**, nikoli stav implementace.
+1. Ověřená serverová session; pouze vybrané routy po autentizaci. Implementován základ Better Auth/PostgreSQL, Argon2id, DB rate limiting, bezpečné HTTP-only cookies a CSRF/origin kontroly s negativními testy. Reset/obnova přístupu a další provozní gates zůstávají úkolem; přesné hranice jsou v `docs/AUTHENTICATION.md`.
 2. Minimální scopes. Gmail čtení obsahu spadá mezi **restricted scopes**: při případném veřejném provozu mohou vzniknout verifikační i bezpečnostní povinnosti. Zkontrolovat aktuální zásady ještě před integrací; pro soukromý testovací režim ověřit oprávněné výjimky, nepředpokládat je.
 3. Žádný uživatelský OAuth token ani API secret do prohlížeče či modelového promptu. Secrets mimo git, v klidu šifrovat, možnost rotace a revokace.
 4. Oddělené oprávnění číst, vytvářet, měnit, mazat, sdílet, odesílat a exportovat.

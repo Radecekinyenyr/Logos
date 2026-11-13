@@ -41,9 +41,9 @@ Modulární monolit. Výchozí frontend a HTTP vrstva Next.js App Router (TypeSc
 - Příkazy AI jsou **strukturované návrhy** předávané aplikační službě. Až aplikační služba zkontroluje uživatele, scope, policy a případné schválení, smí volat konektor.
 - Výsledek čtení dat má zdroj, identitu, čas poslední synchronizace a provenance; osobní paměť je oddělena od syrových exportů.
 
-## Stav implementace (10. 11. 2026)
+## Stav implementace (13. 11. 2026)
 
-`packages/core` obsahuje **pouze první testovatelné kontrakty a čisté funkce**. Nenahrazuje produkční Policy Engine ani Automation Engine. `apps/web` je prezentační vývojová kostra bez auth. Proto se nesmí používat s reálnými účty.
+`packages/core` obsahuje **pouze první testovatelné kontrakty a čisté funkce**. Nenahrazuje produkční Policy Engine ani Automation Engine. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Obsah je stále demo, bez integrací s osobními účty. Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
 
 ## Datové entity pro první iterace (návrh, ne SQL migrace)
 

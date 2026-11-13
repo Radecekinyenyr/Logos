@@ -1,0 +1,19 @@
+# Disposable authentication test database only. No production data or volumes.
+name: logos-auth-review-test
+services:
+  postgres:
+    image: postgres:17.12@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+    container_name: logos-auth-review-test
+    environment:
+      POSTGRES_DB: logos_auth_test
+      POSTGRES_USER: logos_test
+      POSTGRES_PASSWORD: ${LOGOS_TEST_DB_PASSWORD:?Set a random disposable database password}
+    ports:
+      - "127.0.0.1:${LOGOS_TEST_DB_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logos_test -d logos_auth_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

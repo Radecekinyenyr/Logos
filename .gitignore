@@ -14,3 +14,5 @@ storage/
 exports/
 backups/
 *.tsbuildinfo
+playwright-report/
+test-results/

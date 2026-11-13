@@ -12,8 +12,15 @@
   "scripts": {
     "dev": "npm run dev -w @logos/web",
     "build": "npm run build -w @logos/core && npm run build -w @logos/web",
-    "test": "npm run build -w @logos/core && node --test packages/core/tests/*.test.mjs",
+    "test": "npm run build -w @logos/core && node --test packages/core/tests/*.test.mjs && npm test -w @logos/web",
     "typecheck": "npm run build -w @logos/core && npm run typecheck -w @logos/web",
-    "lint": "npm run lint -w @logos/web"
+    "lint": "npm run lint -w @logos/web",
+    "test:integration": "npm run test:integration -w @logos/web",
+    "test:e2e": "npm run test:e2e -w @logos/web"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.8"
+    }
   }
 }
