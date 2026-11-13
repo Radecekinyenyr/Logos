@@ -45,6 +45,8 @@ Lokální prostředí: **Node.js 24.22.1**, **Next.js 16.4.6**, **Better Auth 1.
 
 Testy zahrnují úspěšné a chybné přihlášení, neexistující účet, poškozený hash, neplatné vstupy, anonymní přístup, podvrženou session, chybějící roli, zakázaný účet, odhlášení a replay cookie, expiraci a revokaci, obnovu session, CSRF, zakázanou registraci, eskalaci role, limit pokusů a nedostupné úložiště. Testy neprohlašují časovou nerozlišitelnost účtů; ověřují shodnou veřejnou chybovou odpověď.
 
+Test RSC navigace blokuje pouze klientský session polling a prefetch, aby nemohl uspět díky dřívějšímu přesměrování z `SessionSync`; ověřuje skutečný RSC požadavek, serverové přesměrování i nepřítomnost chráněného obsahu v odpovědi. Obnovu session a odhlášení mezi záložkami nadále ověřují samostatné E2E scénáře. Dočasný CI secret se maskuje před předáním dalším krokům.
+
 Výsledky jsou zaznamenány nad konečným lockfile po čistém `npm ci`, včetně cílené opravy vývojové závislosti `minimatch`. CI je připravené pro Node 24 a 26, vlastní PostgreSQL službu, migrační a browser testy i audit. Stav vzdálených kontrol příslušného commitu je uveden přímo u PR; lokální běh na Node 24 jej nenahrazuje.
 
 ## Zbývající rizika a podmínky dalšího provozu

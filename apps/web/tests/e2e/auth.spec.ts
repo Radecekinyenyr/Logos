@@ -84,18 +84,39 @@ test('failed login, operator login, visible logout and revoked cookie replay', a
 });
 
 test('DB revocation denies uncached client RSC navigation', async ({ page }) => {
-  // Prevent prefetch from materializing a page before its session is revoked.
+  let serverDeniedNavigation = false;
+  let leakedTaskContent = false;
+  // Isolate the server page guard: background SessionSync may otherwise redirect
+  // before the navigation click. Renewal and cross-tab tests cover that guard.
+  // Also prevent prefetch from materializing a page before session revocation.
   await page.route('**/*', async route => {
-    if (route.request().headers()['next-router-prefetch']) await route.abort();
-    else await route.continue();
+    const path = new URL(route.request().url()).pathname;
+    const headers = route.request().headers();
+    if (path === '/api/auth/get-session' || headers['next-router-prefetch']) {
+      await route.abort();
+    } else if (path === '/tasks' && headers.rsc === '1') {
+      // Inspect the real server response before forwarding it unchanged. Chrome
+      // may discard the response body as soon as the redirect navigates away.
+      const response = await route.fetch({ maxRedirects: 0 });
+      const payload = await response.text();
+      const redirect = response.headers().location ?? response.headers()['x-nextjs-redirect'];
+      serverDeniedNavigation = redirect === '/login' || /NEXT_REDIRECT;[^;]*;\/login;/.test(payload);
+      leakedTaskContent = payload.includes('Samostatná evidence povinností a vazeb na původní zdroje.');
+      await route.fulfill({ response });
+    } else {
+      await route.continue();
+    }
   });
   await logIn(page);
   await pool.query('DELETE FROM "session"');
-  const responsePromise = page.waitForResponse(response => {
-    return new URL(response.url()).pathname === '/tasks' && response.request().headers().rsc === '1';
-  });
-  await page.getByRole('navigation').getByRole('link', { name: 'Úkoly a kalendář', exact: true }).click();
-  await responsePromise;
+  await Promise.all([
+    page.waitForResponse(response => {
+      return new URL(response.url()).pathname === '/tasks' && response.request().headers().rsc === '1';
+    }),
+    page.getByRole('navigation').getByRole('link', { name: 'Úkoly a kalendář', exact: true }).click(),
+  ]);
+  expect(serverDeniedNavigation).toBe(true);
+  expect(leakedTaskContent).toBe(false);
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toHaveCount(0);
   expect((await page.request.get('/api/private/ping')).status()).toBe(401);
