@@ -1,0 +1,140 @@
+import { readFile } from 'node:fs/promises';
+import { test, expect, type Page } from '@playwright/test';
+import { Pool } from 'pg';
+
+interface TestState { email: string; password: string; databaseUrl: string }
+let state: TestState;
+let pool: Pool;
+
+test.beforeAll(async () => {
+  const stateFile = process.env.LOGOS_E2E_STATE;
+  if (!stateFile) throw new Error('Missing isolated browser test server state.');
+  state = JSON.parse(await readFile(stateFile, 'utf8')) as TestState;
+  const databaseUrl = new URL(state.databaseUrl);
+  if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
+    || !['127.0.0.1', 'localhost', '[::1]'].includes(databaseUrl.hostname)
+    || !/\/[a-zA-Z0-9_]+_test$/.test(databaseUrl.pathname)
+    || !/^-c search_path=auth_test_[a-f0-9]{32}$/.test(databaseUrl.searchParams.get('options') ?? '')) {
+    throw new Error('Browser tests require their own local test database schema.');
+  }
+  pool = new Pool({ connectionString: state.databaseUrl, max: 1 });
+});
+
+test.beforeEach(async () => {
+  // The server-created schema belongs only to this run; reset shared limiter state.
+  await pool.query('DELETE FROM "session"');
+  await pool.query('DELETE FROM "rateLimit"');
+});
+
+test.afterAll(async () => { await pool?.end(); });
+
+async function logIn(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('E-mail', { exact: true }).fill(state.email);
+  await page.getByLabel('Heslo', { exact: true }).fill(state.password);
+  await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole('heading', { name: 'Přehled', exact: true })).toBeVisible();
+}
+
+test('public health/login and anonymous protected pages', async ({ page, request }) => {
+  expect((await request.get('/api/health')).status()).toBe(200);
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Vítej zpět' })).toBeVisible();
+  for (const path of ['/dashboard', '/assistant', '/automations', '/automations/new', '/tasks',
+    '/files', '/approvals', '/settings', '/tv']) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect([302, 303, 307, 308].includes(response.status())).toBe(true);
+    expect(new URL(response.headers().location, 'http://127.0.0.1:3000').pathname).toBe('/login');
+  }
+  const privateResponse = await request.get('/api/private/ping');
+  expect(privateResponse.status()).toBe(401);
+  expect(privateResponse.headers()['cache-control']).toContain('no-store');
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Přehled', exact: true })).toHaveCount(0);
+});
+
+test('failed login, operator login, visible logout and revoked cookie replay', async ({ page, context, request }) => {
+  await page.goto('/login');
+  await page.getByLabel('E-mail', { exact: true }).fill(state.email);
+  await page.getByLabel('Heslo', { exact: true }).fill('deliberately-wrong-test-input');
+  await page.getByRole('button', { name: 'Přihlásit se', exact: true }).click();
+  await expect(page.locator('form').getByRole('alert')).toHaveText('Přihlášení se nezdařilo. Zkontroluj údaje a zkus to znovu.');
+  await expect(page).toHaveURL(/\/login$/);
+  await logIn(page);
+
+  expect((await page.request.get('/api/private/ping')).status()).toBe(200);
+  const cookies = await context.cookies();
+  const sessionCookie = cookies.find(cookie => cookie.name.endsWith('session_token'));
+  expect(Boolean(sessionCookie)).toBe(true);
+  expect(sessionCookie?.httpOnly).toBe(true);
+  expect(sessionCookie?.sameSite).toBe('Lax');
+  const replay = `${sessionCookie!.name}=${sessionCookie!.value}`;
+  const logout = page.getByRole('button', { name: 'Odhlásit se', exact: true });
+  await expect(logout).toBeVisible();
+  await logout.click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await page.request.get('/api/private/ping')).status()).toBe(401);
+  expect((await request.get('/api/private/ping', { headers: { cookie: replay } })).status()).toBe(401);
+  const sessions = await pool.query('SELECT count(*)::int AS count FROM "session"');
+  expect(sessions.rows[0].count).toBe(0);
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('DB revocation denies uncached client RSC navigation', async ({ page }) => {
+  // Prevent prefetch from materializing a page before its session is revoked.
+  await page.route('**/*', async route => {
+    if (route.request().headers()['next-router-prefetch']) await route.abort();
+    else await route.continue();
+  });
+  await logIn(page);
+  await pool.query('DELETE FROM "session"');
+  const responsePromise = page.waitForResponse(response => {
+    return new URL(response.url()).pathname === '/tasks' && response.request().headers().rsc === '1';
+  });
+  await page.getByRole('navigation').getByRole('link', { name: 'Úkoly a kalendář', exact: true }).click();
+  await responsePromise;
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toHaveCount(0);
+  expect((await page.request.get('/api/private/ping')).status()).toBe(401);
+});
+
+test('browser session refresh renews the database and cookie expiry together', async ({ page, context }) => {
+  await logIn(page);
+  const cookies = await context.cookies();
+  const sessionCookie = cookies.find(cookie => cookie.name.endsWith('session_token'));
+  expect(Boolean(sessionCookie)).toBe(true);
+  const shortenedExpiry = Math.floor(Date.now() / 1000) + 3600;
+  await context.addCookies([{ ...sessionCookie!, expires: shortenedExpiry }]);
+  await pool.query(`UPDATE "session" SET
+    "createdAt" = CURRENT_TIMESTAMP - interval '2 days',
+    "updatedAt" = CURRENT_TIMESTAMP - interval '2 days',
+    "expiresAt" = CURRENT_TIMESTAMP + interval '1 day'`);
+
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const result = await pool.query(`SELECT count(*)::int AS count FROM "session"
+      WHERE "expiresAt" > CURRENT_TIMESTAMP + interval '6 days'
+        AND "updatedAt" > CURRENT_TIMESTAMP - interval '1 minute'`);
+    return result.rows[0].count as number;
+  }).toBe(1);
+  await expect.poll(async () => {
+    const current = (await context.cookies()).find(cookie => cookie.name.endsWith('session_token'));
+    return (current?.expires ?? 0) > shortenedExpiry + 5 * 24 * 3600;
+  }).toBe(true);
+});
+
+test('logout in one tab removes authenticated content from another tab', async ({ page, context }) => {
+  await logIn(page);
+  const secondTab = await context.newPage();
+  await secondTab.goto('/tasks');
+  await expect(secondTab.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Odhlásit se', exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await secondTab.bringToFront();
+  await expect(secondTab).toHaveURL(/\/login$/);
+  await expect(secondTab.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toHaveCount(0);
+});

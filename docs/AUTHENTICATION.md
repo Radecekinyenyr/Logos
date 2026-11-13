@@ -1,94 +1,95 @@
-# LOGOS — autentizace (pracovní implementace v PR)
+# LOGOS — autentizační základ
 
-**Zatím pouze lokální vývoj.** Nejde o produkčně ověřenou autentizaci. Před vzdáleným přístupem jsou povinné testy, správné zálohování, HTTPS/VPN a proces obnovy přístupu.
+Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace stále zobrazuje demo data; veřejné nasazení a připojení osobních služeb nejsou součástí tohoto PR.
 
-## Co implementace obsahuje
+## Hranice implementace
 
-- Better Auth + PostgreSQL, e-mail a heslo, databázová session.
-- Argon2id pro hashování hesel, `HttpOnly` session cookies a kontrola originu prostřednictvím Better Auth.
-- Veřejná registrace vypnutá; prvního admina vytvoří důvěryhodný CLI příkaz.
-- Vstup do dashboardu, ostatních pracovních stránek, TV dema a /api/private/ping vyžaduje DB session a roli admin.
-- Rate limit přihlášení 5 požadavků / 60 s pro vývojovou instalaci.
+- Better Auth **1.7.23** a jeho CLI **1.7.23**, PostgreSQL 17, Argon2id (64 MiB, 3 průchody, paralelismus 1). Knihovna i CLI jsou připnuté; změna verze vyžaduje kontrolu migrace a regresní testy.
+- Veřejná registrace je zakázaná. Prvního operátora s rolí `admin` vytváří lokální důvěryhodné CLI. Admin HTTP API používá oprávnění knihovny; běžný účet nemůže sám změnit svou roli.
+- Každá chráněná stránka, workspace layout, TV demo a privátní API znovu ověřují session v DB a přesnou roli `admin`. Budoucí datové služby a mutace musí tuto kontrolu provádět také; layout ani klientské UI nejsou autorizační hranice.
+- Zakázaný účet nemůže použít ani dříve vydanou session na stránkách nebo autentizačních/admin API. Odhlášení zůstává povolené. Revokace, expirace a odebrání role se projeví při následujícím serverovém požadavku. Již zobrazená data prohlížeči zpětně odebrat nelze.
+- Session platí 7 dní, po 1 dni může být obnovena. Serverové čtení neobnovuje DB bez doručení cookie; `SessionSync` provádí obnovu přes HTTP `get-session` a reaguje na odhlášení. Cookie cache je vypnutá.
+- Cookies jsou host-only, `HttpOnly`, `SameSite=Lax`, při HTTPS také `Secure`. HTTP je povoleno pouze pro přesný loopback host. URL nesmí obsahovat přístupy, cestu, query ani fragment. CSRF/origin a callback kontroly zajišťuje knihovna.
+- Přihlášení má **společný databázový limit 5 pokusů za 60 sekund**, ostatní endpointy výchozí limit 100/60 s plus přísnější pravidla knihovny. Počítají se i úspěšné pokusy. Hlavičky klientské IP se nepovažují za důvěryhodné, proto jejich změna limit neobejde. To je konzervativní výchozí nastavení pro současnou instalaci s jedním operátorem; jiný klient může vyčerpat společný limit. Před víceuživatelským provozem navrhnout důvěryhodný ingress a per-account/per-IP pravidla. Nezapínat `disableIpTracking`.
+- Logy poskytovatele jsou redukované na pevné značky bez zpráv, URL, přihlašovacích údajů a DB chyb. Jde o provozní signál, nikoliv plný bezpečnostní audit. Telemetrie Better Auth je vypnutá.
 
-To **není** systém jemnozrnných oprávnění pro AI, cloud nebo skutečný samostatný read-only televizní účet. Zobrazované hodnoty jsou stále ukázkové.
+## Lokální příprava
 
-## Příprava MacBooku
-
-1. Nejdřív aktualizuj větev a závislosti:
-
-```sh
-cd ~/Developer/Logos
-git fetch origin
-git switch --track origin/feature/auth-foundation
-npm install
-```
-
-Důležité: změna `apps/web/package.json` vyžaduje nové `package-lock.json`. **Bez této aktualizace CI `npm ci` selže.** Soubor commitni do vývojové větve.
-
-2. Spusť lokální PostgreSQL. Příklad s Dockerem (nepoužívej tato demonstrační hesla pro reálná data):
+Vyžaduje Node.js 24 nebo 26, npm a PostgreSQL 17. Z kořene:
 
 ```sh
-docker run --name logos-postgres -e POSTGRES_USER=logos -e POSTGRES_PASSWORD=logos-dev-only -e POSTGRES_DB=logos_dev -p 127.0.0.1:5432:5432 -v logos-postgres-data:/var/lib/postgresql/data -d postgres:17
-```
-
-Pokud již PostgreSQL používáš, přizpůsob lokální přístup a nepřepisuj existující databáze.
-
-3. Zkopíruj konfiguraci a nastav skutečné hodnoty:
-
-```sh
+npm ci
 cp .env.example apps/web/.env.local
-openssl rand -base64 48
 ```
 
-Uprav `apps/web/.env.local`: `BETTER_AUTH_SECRET` = náhodná vygenerovaná hodnota, `DATABASE_URL` = lokální PostgreSQL URL, `BETTER_AUTH_URL=http://localhost:3000`. Konfiguraci nikdy necommituj. Vývojové URL s heslem nepatří do sdílených logů.
-
-4. Spusť databázovou migraci z adresáře aplikace:
+Do `apps/web/.env.local` nastav lokální `DATABASE_URL`, `BETTER_AUTH_URL=http://127.0.0.1:3000` a náhodný `BETTER_AUTH_SECRET` (alespoň 32 znaků; například `openssl rand -base64 48`). Hodnoty necommituj ani nevkládej do sdílených logů. K testování používej pouze syntetické adresy z `example.invalid`.
 
 ```sh
-cd apps/web
-npx auth@latest migrate --config ./src/lib/auth.ts
-npx auth@latest check --config ./src/lib/auth.ts
+npm run auth:migrate -w @logos/web
+npm run auth:check -w @logos/web
+npm run auth:create-admin -w @logos/web
 ```
 
-Před schválením migrace zkontroluj navrhované tabulky. Příkaz `migrate` vyžaduje dostupnou databázi. Pokud CLI nevidí `.env.local`, ověř načítání proměnných bez tisknutí secrets. Pro skutečné nasazení budeme migrace verzovat a zálohovat.
-
-5. Vytvoř jediného vývojového administrátora:
+CLI se zeptá na e-mail a heslo; heslo nedávej do argumentů příkazu. `auth-cli.ts` načítá stejnou konfiguraci jako aplikace, bez Next runtime. CLI může zobrazit e-mail vytvořeného účtu, proto jeho výstup nesdílej. Běžné rozhraní neumožňuje veřejnou registraci.
 
 ```sh
-npx auth@latest create-admin --config ./src/lib/auth.ts --email "tvoje-adresa@example.com" --name "Logos operator" --role admin
+npm run dev -w @logos/web -- --hostname 127.0.0.1
 ```
 
-Nahraď e-mail vlastní adresou. Heslo zadej až na interaktivní výzvu. **Nikdy nedávej heslo do CLI argumentů ani do zdrojového kódu.** Výchozí instalace neumožňuje vytvořit další účet přes veřejný formulář.
+Otevři `http://127.0.0.1:3000/login`. HTTP mimo loopback konfigurace odmítne. Žádný veřejný port ani deployment není pro tento postup potřeba.
 
-6. Z kořene projektu:
+## Verzované migrace a obnova
+
+`apps/web/migrations/0001-auth.sql` je vygenerována a ověřena vůči instalované verzi Better Auth. Obsahuje User, Session, Account, Verification a RateLimit včetně unikátních omezení, FK a indexů poskytovatele. Role vlastní aplikace v DB mají mít jen potřebná oprávnění; migrace mohou běžet pod odděleným migračním účtem.
+
+Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí.
+
+**Existující tabulky vytvořené původním `auth migrate` bez historie runner automaticky nepřevezme.** Před importem existující DB pořiď a ověř zálohu, porovnej schéma a data a připrav explicitní revizovaný přechod. PR vůči `main` migruje čerstvou databázi; žádná existující uživatelská databáze nebyla změněna. Applied SQL soubory se neupravují, změny přidávají nové migrace. Destruktivní automatický down není poskytován; návrat probíhá obnovou zálohy a odpovídající verze aplikace.
+
+Ztráta `BETTER_AUTH_SECRET` nebo jeho výměna zneplatní podepsané cookies a vyžádá nové přihlášení. Ztrátu hesla zatím řeší pouze důvěryhodná správa databáze/obnova instalace; veřejný e-mailový reset, ověřování e-mailu, MFA a uživatelská správa obnovy nejsou dokončené. Nepovažuj CLI vytvoření dalšího admina za revokaci původních účtů či session.
+
+## Izolovaná testovací DB
+
+`compose.test.yml` používá PostgreSQL 17.12 s připnutým digestem, loopback port **55432**, náhodné heslo a **tmpfs**. Zastavení kontejneru jeho data odstraní. Nevkládej sem žádná reálná data; nejde o vývojovou ani produkční databázi.
 
 ```sh
-cd ../..
+export LOGOS_TEST_DB_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f compose.test.yml up -d --wait
+export TEST_DATABASE_URL="postgresql://logos_test:${LOGOS_TEST_DB_PASSWORD}@127.0.0.1:55432/logos_auth_test"
+export DATABASE_URL="$TEST_DATABASE_URL"
+export BETTER_AUTH_URL=http://127.0.0.1:3000
+export BETTER_AUTH_SECRET="$(openssl rand -hex 48)"
+```
+
+Test helper přijímá pouze explicitní `TEST_DATABASE_URL`, loopback host a název DB končící `_test`, bez query/fragmentu. Každý běh vytvoří náhodné vlastní schéma a po testu je odstraní. Nikdy nepoužívá běžné `DATABASE_URL` jako náhradní testovací cíl.
+
+```sh
+npm ci
 npm test
+npm run auth:migrate -w @logos/web
+npm run auth:migrate -w @logos/web
+npm run test:integration
 npm run typecheck
 npm run lint
 npm run build
-npm run dev
+npx --no-install playwright install chromium
+npm run test:e2e
+npm audit --audit-level=moderate
+docker compose -f compose.test.yml down
 ```
 
-Otevři http://localhost:3000/login.
+Pro předinstalovaný Chromium lze nastavit `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Browser suite spouští vlastní produkční Next server pouze na `127.0.0.1:3000`, odmítá převzít existující server a používá další izolované DB schéma. Náhodné přístupy jsou jen v dočasném souboru s oprávněním 0600, po ukončení odstraněném. Traces, screenshoty a videa s formulářovými hodnotami se neukládají.
 
-## Ověření a bezpečnostní gate
+`npm test` zahrnuje doménové a auth unit testy. Integrační testy ověřují skutečné API knihovny, databázové session, neúspěšné přihlášení, zákaz registrace a eskalace role, CSRF, zakázané účty, cookie atributy, revokaci, expiraci, podvržení IP, souběžný limit a chyby úložiště. Migrační testy kontrolují fresh/repeat/concurrent běh, uchování dat, checksum a rollback při nesouladu. Browser testy běží na desktopu i mobilu a pokrývají formulář, odhlášení, HTTP obnovu cookie a přístup po revokaci při RSC navigaci.
 
-Ve druhém terminálu, zatímco běží `npm run dev`:
+CI provádí tyto kontroly na Node 24 a 26 s vlastní PostgreSQL službou. Anonymní `auth:smoke` zůstává pomocnou kontrolou nad lokálně běžící aplikací; nenahrazuje integrační a browser testy.
 
-```sh
-npm run auth:smoke -w @logos/web
-```
+## Zbývající provozní hranice
 
-Smoke test ověřuje nepřihlášené redirecty, HTTP 401 na privátním API a odmítnutí veřejné registrace. Dále je nutné ručně ověřit:
-- Správné přihlašovací údaje otevřou dashboard; chybné ne.
-- Po odhlášení jsou dashboard, TV i privátní API nedostupné.
-- Přihlášení šesti rychlými chybnými pokusy vede k omezení pokusů.
-- Session cookie je `HttpOnly`; při HTTPS používá `Secure`.
-- Změna nebo odstranění session v DB se projeví zamítnutím přístupu.
-- Záznamy chyb a testovací výstupy neobsahují hesla ani sessions.
+Před reálnými daty či vzdáleným provozem: obnovitelná a ověřená záloha, proces obnovy přístupu, TLS/VPN, monitoring a incident response, retence session/auditu a policy pro konkrétní zdroje. TV je stále chráněné admin demo, nikoli samostatný read-only účet. Plnohodnotný AuditEvent modul, MFA a e-mailová obnova jsou samostatné následující kroky. DB obsahuje citlivé credential/session údaje a musí mít omezený přístup.
 
-Na GitHub se musí odeslat aktualizovaný `package-lock.json`, jinak `npm ci` v Actions selže.
+## Aktualizace závislostí
 
-**Neimplementováno:** produkční reset hesla, ověření e-mailu a obnovy účtu, E2E integrační testy s reálnou DB, samostatné TV oprávnění, MFA, per-resource policy. Zatím nepoužívat reálná osobní data ani přímý veřejný internet.
+Root `overrides` dočasně nahrazuje pouze závislost `minimatch` pod `@typescript-eslint/typescript-estree` verzí 11.0.8 kvůli [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) v lintovacím řetězci. Starší nezasažená řada 3 se nemění. Používaná API `minimatch()`, `Minimatch`, `.match()` a `.pattern` zůstávají dostupná, Node 24/26 je podporovaný; změna je ověřena lintem, typecheckem a buildem. Override odstranit, až typescript-eslint přejde na opravenou řadu sám. Neprovádět automatické `npm audit fix --force` ani nevracet starší auth knihovnu kvůli návrhu na downgrade lintovacího nástroje.
+
+ESLint zůstává na nejnovější řadě 9 podporované peer kontrakty současných Next/React lint pluginů. Přechod na řadu 10 vyžaduje sladit také tyto pluginy; audit výsledného lockfile je čistý.

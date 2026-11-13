@@ -1,14 +1,13 @@
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { Navigation } from '@/components/navigation';
-import { getOperatorSession } from '@/lib/session';
+import { SessionSync } from '@/components/session-sync';
+import { requireOperatorSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function WorkspaceLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const session = await getOperatorSession(await headers());
-  if (!session) redirect('/login');
+  await requireOperatorSession();
   return <div className="appShell">
+    <SessionSync />
     <Navigation />
     <div className="workspace">
       <header className="topbar">

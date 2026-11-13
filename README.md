@@ -1,48 +1,40 @@
-# LOGOS · Development Starter (10. 11. 2026)
+# LOGOS · Vývojový základ
 
-Logos je osobní inteligentní vrstva nad digitálním prostředím uživatele. Tato složka obsahuje **vývojový základ a ověřitelné doménové kontrakty**, nikoli hotovou zabezpečenou aplikaci.
+Logos je osobní inteligentní vrstva nad digitálním prostředím uživatele. Repozitář obsahuje doménové kontrakty, demo rozhraní a ověřovaný autentizační základ; integrace s reálnými osobními službami zatím nejsou implementované.
 
-## Co už je připraveno
+## Připravené části
 
-- Schválená produktová specifikace `LOGOS.md` (v0.4).
-- Výchozí architektura, rozhodnutí, bezpečnostní principy, plán vývoje a instrukce pro Codex.
-- Kostra Next.js App Router s tmavými obrazovkami a **výhradně ilustračními daty**.
-- Samostatný TypeScript modul `@logos/core`: validace lineárního workflow uloženého jako graf a konzervativní klasifikace oprávnění.
-- Unit testy pro první doménové invarianty a návrh CI.
+- Produktová specifikace `LOGOS.md`, modulární architektura a bezpečnostní pravidla.
+- Next.js App Router s českými obrazovkami a ilustračními daty.
+- Better Auth + PostgreSQL, Argon2id, databázové session, operátorský přístup, CSRF a omezení pokusů.
+- Verzovaná migrace, izolovaná testovací databáze, unit/integrační a browser testy.
+- `@logos/core`: čisté kontrakty workflow a konzervativní vyhodnocení oprávnění.
 
-## Co zatím NEFUNGUJE
+## Lokální spuštění a testy
 
-- **Není implementované přihlášení ani autorizace.** Aplikaci nevystavujte na internet a nezadávejte do ní osobní data.
-- Žádné reálné napojení na AI API, Gmail, Calendar, databázi nebo cloud.
-- Žádné skutečné vykonávání automatizací, fronty, auditní úložiště nebo zálohy.
-- Ukázkové obrazovky nejsou konečný frontend ani funkční builder.
-- Kvůli nedostupnému npm registru při přípravě nelze potvrdit sestavení webové části; před přijetím projektu je nutné instalaci a build lokálně ověřit.
-
-## První lokální spuštění
-
-Vyžaduje Node.js 26 LTS, npm, git. V terminálu ve složce projektu:
+Vyžaduje Node.js 24 nebo 26, npm a PostgreSQL 17. Instaluj přes `npm ci`. Nastavení prostředí, migrace, vytvoření operátora a kompletní testovací postup jsou v [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md).
 
 ```sh
-npm install
+npm ci
 npm test
 npm run typecheck
 npm run lint
-npm run dev
 ```
 
-Otevři http://localhost:3000. Jde pouze o **lokální nezabezpečené DEMO**. Před reálným použitím implementovat serverem vynucené přihlášení.
+Build a DB/browser testy navíc vyžadují lokální auth konfiguraci podle návodu. Vývojový server spouštěj pouze na loopback:
 
-Po úspěšné instalaci commitnout vygenerovaný `package-lock.json`, poté v CI přejít z `npm install` na `npm ci`. Aktuální balíček nezahrnuje lockfile, protože npm registry nebylo dostupné.
+```sh
+npm run dev -w @logos/web -- --hostname 127.0.0.1
+```
 
-## Doporučený první vývojový úkol
-
-**Zprovoznit autentizaci a serverem vynucené chráněné routy.** Viz `docs/ROADMAP.md`; nepřipojovat osobní účty před úspěšnými bezpečnostními testy. Nejprve pouze lokální přístup, pak bezpečný vzdálený přístup přes VPN.
+Veřejná registrace je vypnutá. Nepřipojuj reálná data ani nevystavuj aplikaci veřejně, dokud nejsou vyřešeny provozní gates: obnova přístupu, zálohy, TLS/VPN, audit a pravidla autorizace konkrétních zdrojů. AI/Gmail/Calendar, skutečné automatizace a samostatný TV účet jsou další fáze.
 
 ## Pravidla projektu
 
-- Jediný aktuální produktový zdroj pravdy: `LOGOS.md`.
-- Technická rozhodnutí: `docs/DECISIONS.md`.
-- Úkoly a přijímací kritéria: `docs/ROADMAP.md`.
-- Bezpečnostní model: `docs/SECURITY.md`.
-- Pravidla pro AI/Codex: `AGENTS.md`.
-- Domain moduly jsou nezávislé na Next.js, UI nesmí přímo vykonávat privilegované akce.
+- Produktový zdroj pravdy: [LOGOS.md](LOGOS.md).
+- Technická rozhodnutí: [docs/DECISIONS.md](docs/DECISIONS.md).
+- Stav a akceptační kritéria: [docs/ROADMAP.md](docs/ROADMAP.md).
+- Bezpečnostní hranice: [docs/SECURITY.md](docs/SECURITY.md).
+- Pokyny pro přispěvatele: [AGENTS.md](AGENTS.md).
+
+Doménové moduly zůstávají nezávislé na Next.js. UI ani AI nejsou bezpečnostní autoritou; privilegované operace musí prověřit backend.

@@ -1,21 +1,47 @@
 name: verify
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        node: ['24', '26']
+    services:
+      postgres:
+        image: postgres:17.12@sha256:846a7ddaa67a4b354ae1d21087b683901aa6113a4ed626d3787cfbf6c85e3e07
+        env:
+          POSTGRES_USER: logos_test
+          POSTGRES_PASSWORD: ci-disposable-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: logos_auth_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U logos_test -d logos_auth_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://logos_test:ci-disposable-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/logos_auth_test
+      TEST_DATABASE_URL: postgresql://logos_test:ci-disposable-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/logos_auth_test
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '26'
-      # Lockfile must be regenerated and committed when package.json changes.
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Generate disposable auth secret
+        run: node -e 'const fs = require("node:fs"); const secret = require("node:crypto").randomBytes(48).toString("base64url"); fs.appendFileSync(process.env.GITHUB_ENV, `BETTER_AUTH_SECRET=${secret}\n`);'
       - run: npm ci
       - run: npm test
+      - run: npm run auth:migrate -w @logos/web
+      - run: npm run auth:migrate -w @logos/web
+      - run: npm run test:integration
       - run: npm run typecheck
       - run: npm run lint
-      # Disposable CI-only placeholders; never use for real sessions.
       - run: npm run build
-        env:
-          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
-          BETTER_AUTH_URL: http://localhost:3000
-          BETTER_AUTH_SECRET: ci-only-placeholder-not-for-real-sessions-000000000000
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm audit --audit-level=moderate

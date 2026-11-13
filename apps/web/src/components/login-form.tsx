@@ -42,7 +42,7 @@ export function LoginForm() {
           value={email} onChange={event => setEmail(event.target.value)} placeholder="vas@email.cz" />
       </label>
       <label htmlFor="password">Heslo
-        <input id="password" type="password" autoComplete="current-password" required
+        <input id="password" type="password" autoComplete="current-password" required maxLength={128}
           value={password} onChange={event => setPassword(event.target.value)} />
       </label>
       {error && <p className="loginError" role="alert">{error}</p>}

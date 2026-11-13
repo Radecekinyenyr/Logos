@@ -6,10 +6,12 @@
 - [x] Návrh hranic modulů, bezpečnostního modelu a ADR.
 - [x] Samostatný doménový modul s validací workflow a policy klasifikací + unit testy.
 - [x] Next.js UI skeleton s demo obrazovkami.
-- [ ] `npm install`, lockfile, build/lint/typecheck webu na vývojovém počítači.
+- [x] Reprodukovatelný `npm ci`, lockfile, build/lint/typecheck webu v izolovaném prostředí.
 - [ ] Git repozitář a první commit, branch protection podle potřeby.
-- [ ] Přihlášení e-mail/heslo a serverem vynucené chráněné routy; testy přístupu bez session.
+- [x] Přihlášení e-mail/heslo a serverem vynucené chráněné routy; testy přístupu bez session.
 - [ ] Postgres, migrace a první perzistentní modely User/Session/AuditEvent.
+
+PostgreSQL, verzované auth migrace a User/Session jsou implementovány a ověřeny integračně. AuditEvent, provozní obnova přístupu a pravidla retence zůstávají nedokončené; viz `AUTHENTICATION.md`.
 
 ## MVP 0.1 — první bezpečná užitečná vertikála
 

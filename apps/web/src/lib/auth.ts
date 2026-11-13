@@ -1,49 +1,24 @@
-import { betterAuth } from 'better-auth';
-import { admin } from 'better-auth/plugins';
+import 'server-only';
 import { Pool } from 'pg';
-import { hashPassword, verifyPassword } from './password';
+import { createAuth } from './auth-config';
 
 const databaseUrl = process.env.DATABASE_URL;
-const secret = process.env.BETTER_AUTH_SECRET;
-const baseURL = process.env.BETTER_AUTH_URL;
-
 if (!databaseUrl) throw new Error('DATABASE_URL must be configured before starting Logos.');
-if (!secret || secret.length < 32 || secret.includes('replace-with')) {
-  throw new Error('BETTER_AUTH_SECRET must be a randomly generated secret of at least 32 characters.');
+
+// Next development reloads must not create an unbounded number of pools.
+const globalAuth = globalThis as typeof globalThis & { logosAuthPool?: Pool };
+const pool = globalAuth.logosAuthPool ?? new Pool({
+  connectionString: databaseUrl,
+  max: 5,
+  connectionTimeoutMillis: 5_000,
+});
+if (!globalAuth.logosAuthPool) {
+  pool.on('error', () => console.error('[auth] database_connection_failed'));
 }
-if (!baseURL) throw new Error('BETTER_AUTH_URL must be configured before starting Logos.');
+if (process.env.NODE_ENV !== 'production') globalAuth.logosAuthPool = pool;
 
-const pool = new Pool({ connectionString: databaseUrl, max: 5 });
-
-export const auth = betterAuth({
-  appName: 'LOGOS',
-  baseURL,
-  secret,
-  database: pool,
-  emailAndPassword: {
-    enabled: true,
-    disableSignUp: true,
-    minPasswordLength: 14,
-    maxPasswordLength: 128,
-    password: { hash: hashPassword, verify: verifyPassword },
-  },
-  session: {
-    expiresIn: 60 * 60 * 24 * 7,
-    updateAge: 60 * 60 * 24,
-    cookieCache: { enabled: false },
-  },
-  rateLimit: {
-    enabled: true,
-    storage: 'database',
-    window: 60,
-    max: 100,
-    customRules: { '/sign-in/email': { window: 60, max: 5 } },
-  },
-  trustedOrigins: [baseURL],
-  advanced: {
-    useSecureCookies: process.env.NODE_ENV === 'production',
-  },
-  // Trusted CLI seeds the initial account; no public sign-up.
-  // Admin API endpoints are guarded by the provider's admin permissions.
-  plugins: [admin()],
+export const auth = createAuth({
+  pool,
+  secret: process.env.BETTER_AUTH_SECRET ?? '',
+  baseURL: process.env.BETTER_AUTH_URL ?? '',
 });

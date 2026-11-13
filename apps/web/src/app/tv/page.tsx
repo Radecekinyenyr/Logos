@@ -1,14 +1,13 @@
 import Link from 'next/link';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { getOperatorSession } from '@/lib/session';
+import { SessionSync } from '@/components/session-sync';
+import { requireOperatorSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function TvPreview() {
-  const session = await getOperatorSession(await headers());
-  if (!session) redirect('/login');
+  await requireOperatorSession();
   return <main className="tvScreen">
+    <SessionSync />
     <div className="tvTop"><span>◈ LOGOS / TV</span><span>DEMO · BEZ OSOBNÍCH ÚDAJŮ</span></div>
     <div className="tvHeadline">Váš informační prostor</div>
     <div className="tvGrid">
