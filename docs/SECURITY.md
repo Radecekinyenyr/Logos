@@ -18,7 +18,7 @@
 2. Minimální scopes. Gmail čtení obsahu spadá mezi **restricted scopes**: při případném veřejném provozu mohou vzniknout verifikační i bezpečnostní povinnosti. Zkontrolovat aktuální zásady ještě před integrací; pro soukromý testovací režim ověřit oprávněné výjimky, nepředpokládat je.
 3. Žádný uživatelský OAuth token ani API secret do prohlížeče či modelového promptu. Secrets mimo git, v klidu šifrovat, možnost rotace a revokace.
 4. Oddělené oprávnění číst, vytvářet, měnit, mazat, sdílet, odesílat a exportovat.
-5. Rizikové akce vyžadují konkrétní explicitní serverově uložené schválení svázané s přesnou verzí záměru. Upravený záměr = nové schválení. Zamítnutí má být skutečně vynuceno.
+5. Autorizace, pověření a riziko se posuzují odděleně; chybějící oprávnění znamená zamítnutí, nikoli možnost obejití schválením. Přímé vytvoření vlastního soukromého místního úkolu bez dalších účinků nepotřebuje samostatné schválení. Identitu, typ příkazu a způsob vyvolání určuje server, nikoli klient či model. Rizikové akce vyžadují konkrétní explicitní serverově uložené schválení svázané s přesnou verzí záměru. Upravený záměr = nové schválení. Zamítnutí má být skutečně vynuceno.
 6. U schvalování zobrazit co/proč/jaké podklady/jaké změny/jaká rizika/zda je vrácení možné. Shrnutí modelu je vysvětlení, ne bezpečnostní důkaz.
 7. Pro reálné side effects používat deduplication/idempotency keys a evidenci potvrzeného výsledku konektoru. Opakovat jen dle druhu akce a její bezpečné retry politiky.
 8. Zdrojový obsah je nedůvěryhodná data, nesmí se stát instrukcí pro systém ani přidělit oprávnění.
@@ -33,3 +33,7 @@
 - Před vzdáleným přístupem: TLS/VPN, monitoring, zálohy, patchování závislostí, pravidla logování a incident response.
 
 Zdroj: Google Gmail scopes https://developers.google.com/workspace/gmail/api/auth/scopes ; Google OAuth policies https://developers.google.com/identity/protocols/oauth2/policies .
+
+## Implementovaný místní zápis
+
+`tasks.create` používá ověřenou operátorskou session při každém volání, přesný origin, striktní vstup a vlastníka odvozeného ze session. Úkol a jeho audit se zapisují v jedné transakci; unikátní klíč vlastníka/požadavku chrání retry. Audit má serverový čas, korelaci a základ `direct_user_command`, bez fiktivního schválení. Čtení úkolů i auditu je omezené na vlastníka. DB odmítá UPDATE/DELETE/TRUNCATE auditu a odstranění navázaného účtu; správce DB však může ochranu změnit. Jde o audit vytvoření úkolů, nikoli kompletní audit autentizace a všech odmítnutých pokusů. Při výpadku DB se zápis nepotvrzuje; provozní značka není náhradní audit. Podrobnosti a retenční hranice: [TASKS.md](TASKS.md).

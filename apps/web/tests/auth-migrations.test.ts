@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import type { Pool } from 'pg';
 import { applyMigrations } from '../src/lib/auth-migrations';
@@ -24,17 +25,42 @@ test('concurrent first migrations serialize and record each migration exactly on
     applyMigrations(database.pool),
   ]);
 
-  assert.deepEqual(results.flat(), ['0001-auth.sql']);
+  assert.deepEqual(results.flat(), ['0001-auth.sql', '0002-tasks.sql']);
   assert.equal(results.filter(applied => applied.length > 0).length, 1);
-  const history = await database.pool.query('SELECT name, checksum FROM "logosAuthMigration"');
-  assert.equal(history.rowCount, 1);
+  const history = await database.pool.query('SELECT name, checksum FROM "logosAuthMigration" ORDER BY name');
+  assert.equal(history.rowCount, 2);
   assert.equal(history.rows[0].name, '0001-auth.sql');
   assert.match(history.rows[0].checksum, /^[a-f0-9]{64}$/);
   const tables = await database.pool.query(
     'SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()',
   );
   assert.deepEqual(tables.rows.map(row => row.table_name).sort(),
-    ['account', 'logosAuthMigration', 'rateLimit', 'session', 'user', 'verification']);
+    ['account', 'logosAuthMigration', 'rateLimit', 'session', 'task', 'taskAuditEvent', 'user', 'verification']);
+});
+
+test('upgrade from the original auth migration retains users, sessions and original checksum', async t => {
+  const database = await createAuthDatabase({ migrate: false });
+  t.after(() => database.close());
+  const original = await readFile(new URL('../migrations/0001-auth.sql', import.meta.url), 'utf8');
+  const checksum = createHash('sha256').update(original).digest('hex');
+  await database.pool.query(original);
+  await database.pool.query(`CREATE TABLE "logosAuthMigration" (
+    "name" text PRIMARY KEY, "checksum" text NOT NULL, "appliedAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await database.pool.query('INSERT INTO "logosAuthMigration" (name, checksum) VALUES ($1, $2)', ['0001-auth.sql', checksum]);
+  const users = await seedSyntheticUser(database.pool);
+  await database.pool.query(`INSERT INTO "session" (id, token, "userId", "expiresAt", "updatedAt")
+    VALUES ($1, $2, $3, CURRENT_TIMESTAMP + interval '1 day', CURRENT_TIMESTAMP)`,
+    [randomUUID(), randomBytes(32).toString('hex'), users[0].id]);
+  const sessions = (await database.pool.query('SELECT * FROM "session"')).rows;
+  const history = (await database.pool.query('SELECT * FROM "logosAuthMigration"')).rows;
+
+  assert.deepEqual(await applyMigrations(database.pool), ['0002-tasks.sql']);
+  assert.deepEqual(await applyMigrations(database.pool), []);
+  assert.deepEqual((await database.pool.query('SELECT * FROM "user"')).rows, users);
+  assert.ok(JSON.stringify((await database.pool.query('SELECT * FROM "session"')).rows) === JSON.stringify(sessions), 'upgrade must preserve sessions without printing credentials');
+  assert.deepEqual((await database.pool.query('SELECT * FROM "logosAuthMigration" WHERE name = $1', ['0001-auth.sql'])).rows, history);
+  assert.equal((await database.pool.query('SELECT count(*)::int AS count FROM "taskAuditEvent"')).rows[0].count, 0);
 });
 
 test('reapplying versioned migrations preserves user rows and migration history', async t => {

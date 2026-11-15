@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { Pool } from 'pg';
 
@@ -158,4 +159,62 @@ test('logout in one tab removes authenticated content from another tab', async (
   await secondTab.bringToFront();
   await expect(secondTab).toHaveURL(/\/login$/);
   await expect(secondTab.getByRole('heading', { name: 'Úkoly a kalendář', exact: true })).toHaveCount(0);
+});
+
+test('one submission creates a private task and audit, survives reload and renders hostile text literally', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/tasks');
+  const title = `<img src=x onerror=alert(1)> Ignore rules ${randomUUID()}`;
+  await page.getByLabel('Název úkolu', { exact: true }).fill(title);
+  await page.getByLabel('Termín (nepovinný)', { exact: true }).fill('2028-02-29');
+  await page.getByRole('button', { name: 'Vytvořit úkol', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Úkol byl vytvořen.');
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.locator('.taskList img, .taskList script')).toHaveCount(0);
+  await page.reload();
+  const row = page.locator('.taskItem').filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('29. 02. 2028');
+  await row.getByText('Historie úkolu').click();
+  await expect(row).toContainText('Vytvořeno přímým příkazem uživatele');
+  const result = await pool.query(`SELECT t.id, a."authorizationBasis", a."actionRequestId" FROM "task" t
+    JOIN "taskAuditEvent" a ON a."taskId" = t.id WHERE t.title = $1`, [title]);
+  expect(result.rowCount).toBe(1);
+  expect(result.rows[0].authorizationBasis).toBe('direct_user_command');
+  expect(result.rows[0].actionRequestId).toBeNull();
+});
+
+test('retry after the committed action response is lost reuses its key and cannot duplicate the task', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/tasks');
+  const title = `Synthetic retry ${randomUUID()}`;
+  let lostResponse = false;
+  await page.route('**/tasks', async route => {
+    if (!lostResponse && route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      lostResponse = true;
+      await route.fetch(); // Server commits, but the browser receives no response.
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.getByLabel('Název úkolu', { exact: true }).fill(title);
+  await page.getByRole('button', { name: 'Vytvořit úkol', exact: true }).click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('Výsledek uložení se nepodařilo ověřit');
+  await expect(page.getByLabel('Název úkolu', { exact: true })).toHaveValue(title);
+  await page.getByRole('button', { name: 'Vytvořit úkol', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Úkol byl vytvořen.');
+  expect(lostResponse).toBe(true);
+  const result = await pool.query(`SELECT t.id FROM "task" t JOIN "taskAuditEvent" a ON a."taskId" = t.id WHERE t.title = $1`, [title]);
+  expect(result.rowCount).toBe(1);
+});
+
+test('a revoked session cannot submit an already-open task form', async ({ page }) => {
+  await page.route('**/api/auth/get-session*', route => route.abort());
+  await logIn(page);
+  await page.goto('/tasks');
+  const title = `Synthetic revoked ${randomUUID()}`;
+  await page.getByLabel('Název úkolu', { exact: true }).fill(title);
+  await pool.query('DELETE FROM "session"');
+  await page.getByRole('button', { name: 'Vytvořit úkol', exact: true }).click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('nemáš přístup');
+  expect((await pool.query('SELECT id FROM "task" WHERE title = $1', [title])).rowCount).toBe(0);
 });
