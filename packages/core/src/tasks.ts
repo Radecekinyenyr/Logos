@@ -1,0 +1,67 @@
+import type { AuditEvent } from './contracts.js';
+
+export type CreateTaskInput = { title: string; dueDate?: string | null; idempotencyKey: string };
+export type NormalizedTaskInput = { title: string; dueDate: string | null; idempotencyKey: string };
+export type Task = { id: string; title: string; dueDate: string | null; createdAt: string };
+export type TaskCreatedEvent = AuditEvent & {
+  taskId: string;
+  eventType: 'task.created';
+  operation: 'tasks.create';
+  status: 'succeeded';
+  authorizationBasis: 'direct_user_command';
+  actionRequestId: null;
+};
+
+export class TaskError extends Error {
+  constructor(public readonly code: 'invalid_input' | 'forbidden' | 'idempotency_conflict' | 'unavailable') {
+    super(code);
+    this.name = 'TaskError';
+  }
+}
+
+/** JSON at a trust boundary is unknown, regardless of its compile-time type. */
+export function parseCreateTaskInput(value: unknown): NormalizedTaskInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TaskError('invalid_input');
+  const input = value as Record<string, unknown>;
+  if (Object.keys(input).some(key => !['title', 'dueDate', 'idempotencyKey'].includes(key))) {
+    throw new TaskError('invalid_input');
+  }
+  if (typeof input.title !== 'string') throw new TaskError('invalid_input');
+  const title = input.title.trim();
+  if (!title || title.length > 200 || /[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(title)) {
+    throw new TaskError('invalid_input');
+  }
+  const dueDate = input.dueDate === undefined || input.dueDate === '' ? null : input.dueDate;
+  if (dueDate !== null) {
+    if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new TaskError('invalid_input');
+    const [year = 0, month = 0, day = 0] = dueDate.split('-').map(Number);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > (days[month - 1] ?? 0)) {
+      throw new TaskError('invalid_input');
+    }
+  }
+  if (typeof input.idempotencyKey !== 'string' ||
+      !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(input.idempotencyKey)) {
+    throw new TaskError('invalid_input');
+  }
+  return { title, dueDate, idempotencyKey: input.idempotencyKey.toLowerCase() };
+}
+
+/** Facts must come from a trusted application service, never from a model/client. */
+export function canDirectlyCreateOwnTask(context: {
+  actorId: string;
+  ownerId: string;
+  canCreateTasks: boolean;
+  invocation: string;
+}): boolean {
+  return Boolean(context.actorId) && context.actorId === context.ownerId &&
+    context.canCreateTasks === true && context.invocation === 'direct_user_command';
+}
+
+/** Infrastructure adapter; create atomically persists the task and its audit. */
+export interface TaskStore {
+  create(ownerId: string, input: NormalizedTaskInput): Promise<Task>;
+  list(ownerId: string): Promise<Task[]>;
+  listAudit(ownerId: string): Promise<TaskCreatedEvent[]>;
+}

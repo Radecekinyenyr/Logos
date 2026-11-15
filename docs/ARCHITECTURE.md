@@ -37,15 +37,17 @@ Modulární monolit. Výchozí frontend a HTTP vrstva Next.js App Router (TypeSc
 - Workflow je **verzovaná grafová definice** (`schemaVersion`, nodes, edges). V0.1 validátor přijme pouze lineární podmnožinu; nedochází k předčasnému vývoji DAG runneru.
 - Draft / published / paused a zdraví automatizace jsou rozdílné atributy.
 - Execution odkazuje na `workflowId` a `workflowVersion`; krok má `attempt`, `status`, idempotency key a audit trail.
-- Systém dovolí `'draft' -> 'approved' -> 'executing' -> 'completed/failed'`; schválení je auditovaný serverový stav a musí expirovat či být odvolatelné podle pravidla.
+- Samostatné schvalování je podmíněné: přímý autorizovaný příkaz k bezpečné operaci může přejít rovnou k provedení. U akcí vyžadujících schválení je souhlas auditovaný serverový stav svázaný s přesnými parametry, s expirací či revokací podle pravidla. Schválení nenahrazuje oprávnění. Předem povolené bezpečné automatizace budou ověřovat omezené serverově uložené pověření.
 - Příkazy AI jsou **strukturované návrhy** předávané aplikační službě. Až aplikační služba zkontroluje uživatele, scope, policy a případné schválení, smí volat konektor.
 - Výsledek čtení dat má zdroj, identitu, čas poslední synchronizace a provenance; osobní paměť je oddělena od syrových exportů.
 
-## Stav implementace (13. 11. 2026)
+## Stav implementace (15. 11. 2026)
 
-`packages/core` obsahuje **pouze první testovatelné kontrakty a čisté funkce**. Nenahrazuje produkční Policy Engine ani Automation Engine. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Obsah je stále demo, bez integrací s osobními účty. Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
+`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
 
-## Datové entity pro první iterace (návrh, ne SQL migrace)
+## Datové entity pro první iterace
+
+Auth entity, Task a audit vytvoření úkolu mají SQL implementaci. Ostatní níže uvedené entity jsou cílový návrh, nikoli hotové migrace.
 
 - User, Session, ConnectedAccount, CredentialReference
 - SourceResource (původ/čas/typ), Task, CalendarEventLink

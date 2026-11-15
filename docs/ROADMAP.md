@@ -11,7 +11,9 @@
 - [x] Přihlášení e-mail/heslo a serverem vynucené chráněné routy; testy přístupu bez session.
 - [ ] Postgres, migrace a první perzistentní modely User/Session/AuditEvent.
 
-PostgreSQL, verzované auth migrace a User/Session jsou implementovány a ověřeny integračně. AuditEvent, provozní obnova přístupu a pravidla retence zůstávají nedokončené; viz `AUTHENTICATION.md`.
+PostgreSQL, verzované auth migrace a User/Session jsou implementovány a ověřeny integračně. Audit vytvoření místního úkolu je implementovaný; obecný AuditEvent, provozní obnova přístupu a pravidla retence zůstávají nedokončené; viz `AUTHENTICATION.md`.
+
+Místní úkoly: hotové přímé vytvoření a seznam vlastních úkolů, idempotence a transakční audit bez dodatečného schválení. Editace/mazání, AI návrhy, kalendář a obecná schvalovací cesta zůstávají další prací; viz [TASKS.md](TASKS.md).
 
 ## MVP 0.1 — první bezpečná užitečná vertikála
 

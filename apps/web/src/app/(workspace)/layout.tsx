@@ -12,7 +12,7 @@ export default async function WorkspaceLayout({ children }: Readonly<{ children:
     <div className="workspace">
       <header className="topbar">
         <span>OSOBNÍ PRACOVNÍ PROSTOR</span>
-        <span className="demoIndicator">PŘIHLÁŠENO · OBSAH JE STÁLE DEMO</span>
+        <span className="demoIndicator">VÝVOJOVÁ VERZE · BEZ EXTERNÍCH INTEGRACÍ</span>
       </header>
       <main className="mainArea">{children}</main>
     </div>

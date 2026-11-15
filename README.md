@@ -1,6 +1,6 @@
 # LOGOS · Vývojový základ
 
-Logos je osobní inteligentní vrstva nad digitálním prostředím uživatele. Repozitář obsahuje doménové kontrakty, demo rozhraní a ověřovaný autentizační základ; integrace s reálnými osobními službami zatím nejsou implementované.
+Logos je osobní inteligentní vrstva nad digitálním prostředím uživatele. Repozitář obsahuje doménové kontrakty, autentizační základ a místní úkoly s auditem; ostatní produktové obrazovky zůstávají demo a integrace s reálnými osobními službami zatím nejsou implementované.
 
 ## Připravené části
 
@@ -8,7 +8,8 @@ Logos je osobní inteligentní vrstva nad digitálním prostředím uživatele. 
 - Next.js App Router s českými obrazovkami a ilustračními daty.
 - Better Auth + PostgreSQL, Argon2id, databázové session, operátorský přístup, CSRF a omezení pokusů.
 - Verzovaná migrace, izolovaná testovací databáze, unit/integrační a browser testy.
-- `@logos/core`: čisté kontrakty workflow a konzervativní vyhodnocení oprávnění.
+- `@logos/core`: čisté kontrakty workflow, validace úkolů a konkrétní pravidlo přímého vytvoření vlastního úkolu.
+- [Místní úkoly](docs/TASKS.md): vytvoření a seznam, idempotence a audit v jedné transakci, bez samostatného schvalování.
 
 ## Lokální spuštění a testy
 

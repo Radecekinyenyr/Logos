@@ -1,6 +1,6 @@
 # LOGOS — řídicí specifikace
 
-**Verze:** 0.4 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 10. 11. 2026  
+**Verze:** 0.5 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 15. 11. 2026
 **Účel:** jediný aktuální přehled požadované podoby a fungování Logosu. Historie změn je v Gitu. Podrobnější technický plán je v `docs/`.
 
 ## 1. Vize a zásady
@@ -40,7 +40,7 @@ Jednotná postranní navigace na desktopu; mobilní varianty přizpůsobit podle
 - **F03 — AI asistent:** vyhledává a propojuje informace z povolených zdrojů, vysvětluje a vytváří návrhy a řízené příkazy v přirozeném jazyce.
 - **F04 — Proaktivní analýza:** podle povolení vyhodnocuje e-maily, dokumenty, obrázky a události a odvozuje termíny, vztahy a akce.
 - **F05 — Automatizace:** spouštěče, kroky, podmínky, akce; cílově vizuální a jazykové vytváření. Běží bez otevřené aplikace. Verze a audit běhů.
-- **F06 — Kontrolovaná autonomie:** bezpečné a výslovně povolené akce autonomně, rizikové/nejasné až po schválení. U složitých akcí detailnější analýza důvodu a následků; oprávnění vyhodnocuje backend.
+- **F06 — Kontrolovaná autonomie:** rozlišovat přímý autorizovaný příkaz uživatele, návrh AI a automatizaci. Ruční vytvoření vlastního soukromého místního úkolu bez dalších účinků nevyžaduje druhé potvrzení. Bezpečné akce mohou běžet automaticky v rozsahu platného pověření; rizikové/nejasné vyžadují konkrétní schválení. Backend ověřuje oprávnění, pověření k provedení a riziko konkrétní operace. Původ obsahu a autorizační základ se evidují odděleně; model ani klient je nemohou autoritativně určit.
 - **F07 — Osobní znalostní vrstva:** metadata, indexy, odkazy na originály, historie a vztahy; nesmí se zaměňovat s původními daty.
 - **F08 — Osobní cloud:** na domácím serveru, správa souborů, časem synchronizace a sdílení.
 - **F09 — Více zařízení:** přístup a synchronizace na iPhone, Mac a web.
@@ -57,7 +57,7 @@ Každý modul má explicitní odpovědnost, veřejný kontrakt a testy. Významn
 ## 5. Bezpečnost a data
 
 - **S01:** Nejmenší oprávnění pro integrace a jednoznačný rozsah analýzy osobních dat.
-- **S02:** Veškerá autorizace server-side; rizikové akce čekají na konkrétní souhlas.
+- **S02:** Každá chráněná operace vyžaduje serverovou autorizaci. Samostatné schválení závisí na riziku, původu vyvolání a platném pověření; nenahrazuje chybějící oprávnění ani scope. Rizikové akce čekají na konkrétní souhlas svázaný s přesnými parametry.
 - **S03:** Importované e-maily, stránky a dokumenty jsou nedůvěryhodný obsah, nemohou přepsat pravidla.
 - **S04:** Audit zdroje, záměru, rozhodnutí, provedení a výsledku; idempotence externích akcí.
 - **S05:** Ochrana tajemství a OAuth tokenů, obnovitelné zálohy; do AI API jen nezbytný kontext.

@@ -1,6 +1,6 @@
 # LOGOS — autentizační základ
 
-Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace stále zobrazuje demo data; veřejné nasazení a připojení osobních služeb nejsou součástí tohoto PR.
+Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace umožňuje místní úkoly a jejich audit; ostatní produktové obrazovky zůstávají demo; veřejné nasazení a připojení osobních služeb nejsou součástí tohoto PR.
 
 ## Hranice implementace
 
@@ -42,9 +42,11 @@ Otevři `http://127.0.0.1:3000/login`. HTTP mimo loopback konfigurace odmítne. 
 
 `apps/web/migrations/0001-auth.sql` je vygenerována a ověřena vůči instalované verzi Better Auth. Obsahuje User, Session, Account, Verification a RateLimit včetně unikátních omezení, FK a indexů poskytovatele. Role vlastní aplikace v DB mají mít jen potřebná oprávnění; migrace mohou běžet pod odděleným migračním účtem.
 
+Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
+
 Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí.
 
-**Existující tabulky vytvořené původním `auth migrate` bez historie runner automaticky nepřevezme.** Před importem existující DB pořiď a ověř zálohu, porovnej schéma a data a připrav explicitní revizovaný přechod. PR vůči `main` migruje čerstvou databázi; žádná existující uživatelská databáze nebyla změněna. Applied SQL soubory se neupravují, změny přidávají nové migrace. Destruktivní automatický down není poskytován; návrat probíhá obnovou zálohy a odpovídající verze aplikace.
+**Existující tabulky vytvořené původním `auth migrate` bez historie runner automaticky nepřevezme.** Před importem existující DB pořiď a ověř zálohu, porovnej schéma a data a připrav explicitní revizovaný přechod. Migrace se ověřují na čerstvé databázi i při přechodu z verzovaného auth schématu na úkoly; žádná existující uživatelská databáze nebyla změněna. Applied SQL soubory se neupravují, změny přidávají nové migrace. Destruktivní automatický down není poskytován; návrat probíhá obnovou zálohy a odpovídající verze aplikace.
 
 Ztráta `BETTER_AUTH_SECRET` nebo jeho výměna zneplatní podepsané cookies a vyžádá nové přihlášení. Ztrátu hesla zatím řeší pouze důvěryhodná správa databáze/obnova instalace; veřejný e-mailový reset, ověřování e-mailu, MFA a uživatelská správa obnovy nejsou dokončené. Nepovažuj CLI vytvoření dalšího admina za revokaci původních účtů či session.
 
@@ -80,13 +82,13 @@ docker compose -f compose.test.yml down
 
 Pro předinstalovaný Chromium lze nastavit `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Browser suite spouští vlastní produkční Next server pouze na `127.0.0.1:3000`, odmítá převzít existující server a používá další izolované DB schéma. Náhodné přístupy jsou jen v dočasném souboru s oprávněním 0600, po ukončení odstraněném. Traces, screenshoty a videa s formulářovými hodnotami se neukládají.
 
-`npm test` zahrnuje doménové a auth unit testy. Integrační testy ověřují skutečné API knihovny, databázové session, neúspěšné přihlášení, zákaz registrace a eskalace role, CSRF, zakázané účty, cookie atributy, revokaci, expiraci, podvržení IP, souběžný limit a chyby úložiště. Migrační testy kontrolují fresh/repeat/concurrent běh, uchování dat, checksum a rollback při nesouladu. Browser testy běží na desktopu i mobilu a pokrývají formulář, odhlášení, HTTP obnovu cookie a přístup po revokaci při RSC navigaci.
+`npm test` zahrnuje doménové, auth a aplikační task unit testy. Task integrace pokrývají autorizaci, izolaci vlastníků, souběh, retry, atomický audit a zákaz přepisu auditu; migrační test ověřuje upgrade z původního auth schématu se zachováním účtů i sessions. Browser testy navíc ověřují vytvoření úkolu, ztracenou odpověď a opakování i revokaci při odeslání formuláře. Integrační testy ověřují skutečné API knihovny, databázové session, neúspěšné přihlášení, zákaz registrace a eskalace role, CSRF, zakázané účty, cookie atributy, revokaci, expiraci, podvržení IP, souběžný limit a chyby úložiště. Migrační testy kontrolují fresh/repeat/concurrent běh, uchování dat, checksum a rollback při nesouladu. Browser testy běží na desktopu i mobilu a pokrývají formulář, odhlášení, HTTP obnovu cookie a přístup po revokaci při RSC navigaci.
 
 CI provádí tyto kontroly na Node 24 a 26 s vlastní PostgreSQL službou. Anonymní `auth:smoke` zůstává pomocnou kontrolou nad lokálně běžící aplikací; nenahrazuje integrační a browser testy.
 
 ## Zbývající provozní hranice
 
-Před reálnými daty či vzdáleným provozem: obnovitelná a ověřená záloha, proces obnovy přístupu, TLS/VPN, monitoring a incident response, retence session/auditu a policy pro konkrétní zdroje. TV je stále chráněné admin demo, nikoli samostatný read-only účet. Plnohodnotný AuditEvent modul, MFA a e-mailová obnova jsou samostatné následující kroky. DB obsahuje citlivé credential/session údaje a musí mít omezený přístup.
+Před reálnými daty či vzdáleným provozem: obnovitelná a ověřená záloha, proces obnovy přístupu, TLS/VPN, monitoring a incident response, retence session/auditu a policy pro konkrétní zdroje. TV je stále chráněné admin demo, nikoli samostatný read-only účet. Obecný audit mimo vytvoření místních úkolů, MFA a e-mailová obnova jsou samostatné následující kroky. DB obsahuje citlivé credential/session údaje a musí mít omezený přístup.
 
 ## Aktualizace závislostí
 
