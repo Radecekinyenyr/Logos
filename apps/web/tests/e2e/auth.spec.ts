@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { Pool } from 'pg';
 import { createSchoolTaskPreparation } from '../../src/application/school-task-preparation';
-import { postgresSchoolTaskPreparation } from '../../src/adapters/postgres-approvals';
+import { postgresApprovalStore, postgresSchoolTaskPreparation } from '../../src/adapters/postgres-approvals';
 
 interface TestState { email: string; password: string; databaseUrl: string }
 let state: TestState;
@@ -239,7 +239,7 @@ async function approvalFixture(page: Page) {
   await page.reload();
   const request = page.locator('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
   await expect(request).toBeVisible();
-  return { id, sourceId, ref, title, request, source };
+  return { id, ownerId, sourceId, grantId, ref, title, request, source };
 }
 
 test('exact approval retries a lost response, survives reload and can be withdrawn without a task', async ({ page }) => {
@@ -290,4 +290,46 @@ test('revoking source use hides derived content and removes approval controls', 
   await expect(page.getByRole('heading', { name: f.title, exact: true })).toHaveCount(0);
   await expect(f.source).toContainText('Použití zdroje není povoleno');
   expect((await pool.query('SELECT decision FROM "schoolTaskRequest" WHERE id = $1', [f.id])).rows[0].decision).toBeNull();
+});
+
+test('older sources, individual grants and consents remain manageable beyond 100 records', async ({ page }) => {
+  const f = await approvalFixture(page);
+  const store = postgresApprovalStore(pool);
+  const sources = postgresSchoolTaskPreparation(pool);
+  const preparation = createSchoolTaskPreparation(sources);
+  const sessionId = (await pool.query('SELECT id FROM "session" WHERE "userId" = $1 ORDER BY "createdAt" DESC LIMIT 1', [f.ownerId])).rows[0].id as string;
+  const actor = { ownerId: f.ownerId, sessionId };
+  const siblingGrant = await store.grant(actor, { sourceId: f.sourceId, idempotencyKey: randomUUID() });
+  async function seed(ref: string) {
+    const sourceId = await sources.registerSource(f.ownerId, { ref, version: 'v1', body: 'Synthetic overflow fixture.',
+      readable: true, draftAllowed: true, createAllowed: true });
+    const grantId = await store.grant(actor, { sourceId, idempotencyKey: randomUUID() });
+    const id = await preparation.prepare(f.ownerId, grantId, async () => ({ title: ref }));
+    return { id, ref };
+  }
+  const approved = await seed(`zz-old-consent/${randomUUID()}`);
+  const { intentHash } = (await pool.query('SELECT "intentHash" FROM "schoolTaskIntent" WHERE id = $1', [approved.id])).rows[0];
+  await store.decide(actor, { requestId: approved.id, intentHash, choice: 'approve' });
+  // New sources sort before the old source; new grants/requests sort after it in time.
+  for (let i = 0; i < 101; i++) await seed(`aa-new/${i}/${randomUUID()}`);
+  await page.reload();
+  await expect(f.source).toBeVisible();
+  await expect(f.request.getByRole('button', { name: 'Schválit přesný návrh' })).toBeVisible();
+  await f.request.getByRole('button', { name: 'Schválit přesný návrh' }).click();
+  await expect(f.request.getByRole('button', { name: 'Odvolat souhlas' })).toBeVisible();
+  const consent = page.locator('article').filter({ has: page.getByRole('heading', { name: approved.ref, exact: true }) });
+  await consent.getByRole('button', { name: 'Odvolat souhlas' }).click();
+  await expect(consent).toContainText('Souhlas odvolán');
+  const grant = f.source.getByText(`Pověření ${f.grantId}:`).locator('..');
+  await grant.getByRole('button', { name: 'Odvolat pověření', exact: true }).click();
+  await expect(grant).toContainText('odvoláno');
+  await expect(f.source.getByRole('button', { name: 'Odvolat použití zdroje' })).toBeVisible();
+  expect((await pool.query('SELECT "revokedAt" FROM "schoolTaskGrant" WHERE id = $1', [siblingGrant])).rows[0].revokedAt).toBeNull();
+  expect((await pool.query('SELECT "revokedAt" FROM "schoolTaskSource" WHERE id = $1', [f.sourceId])).rows[0].revokedAt).toBeNull();
+  await f.source.getByRole('button', { name: 'Odvolat použití zdroje' }).click();
+  await expect(f.source).toContainText('Použití zdroje není povoleno');
+  await page.reload();
+  await expect(f.source).toBeVisible();
+  await expect(f.source.getByRole('button', { name: 'Odvolat pověření', exact: true })).toBeVisible();
+  expect((await pool.query('SELECT "withdrawnAt" FROM "schoolTaskRequest" WHERE id = $1', [approved.id])).rows[0].withdrawnAt).toBeTruthy();
 });

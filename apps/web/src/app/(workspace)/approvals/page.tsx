@@ -16,6 +16,7 @@ export default async function Approvals() {
   const data = await approvals.list(await headers());
   return <Screen title="Ke schválení" description="Přesné návrhy soukromých místních úkolů ze syntetických školních zpráv. Vykonávání zatím není připojeno.">
     <Panel title="Návrhy a rozhodnutí">
+      <p className="muted">Všechny neuzavřené žádosti včetně schválených s neodvolaným souhlasem a 100 nejnovějších uzavřených návrhů. Zobrazení samo nepotvrzuje platnost oprávnění.</p>
       {!data.requests.length && <Placeholder>Žádné návrhy. Zpracování skutečných zpráv ani automatické běhy zatím nejsou připojené.</Placeholder>}
       {data.requests.map(request => <article className="taskItem" key={request.id}>
         <h3>{request.title}</h3>
@@ -37,6 +38,7 @@ export default async function Approvals() {
     </Panel>
     <Panel title="Pověření a zdroje">
       <p>Pověření dovolí po dobu 24 hodin připravovat návrhy z jedné verze zdroje a po samostatném schválení vytvořit nejvýše jeden soukromý místní úkol. Předání modelovým službám není povoleno. Souhlas s přesným návrhem platí nejvýše hodinu a neprodlužuje pověření.</p>
+      <p className="muted">Všechny neodvolané zdroje a pověření, po 100 nejnovějších odvolaných záznamech a podklady zobrazených pověření a návrhů. Neodvolané záznamy zůstávají dostupné i po vypršení platnosti.</p>
       {!data.sources.length && <Placeholder>Žádné syntetické zdroje. Připojení reálných dat není dostupné.</Placeholder>}
       {data.sources.map(source => <article className="taskItem" key={source.id}>
         <h3>{source.ref} · {source.version}</h3>

@@ -124,8 +124,13 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
       if (result instanceof ApprovalError) throw result;
     },
     async list(ownerId) {
-      const sources = await pool.query<SourceRow>('SELECT * FROM "schoolTaskSource" WHERE "ownerId" = $1 ORDER BY ref, version LIMIT 100', [ownerId]);
-      const grants = await pool.query<GrantRow>('SELECT * FROM "schoolTaskGrant" WHERE "ownerId" = $1 ORDER BY "createdAt" DESC, id DESC LIMIT 100', [ownerId]);
+      // Only closed history is bounded. Expiry or a revoked parent must not hide
+      // an unrevoked grant or a consent that the owner can still withdraw.
+      const grants = await pool.query<GrantRow>(`SELECT * FROM "schoolTaskGrant" WHERE "ownerId" = $1
+        AND ("revokedAt" IS NULL OR id IN (
+          SELECT id FROM "schoolTaskGrant" WHERE "ownerId" = $1 AND "revokedAt" IS NOT NULL
+          ORDER BY "createdAt" DESC, id DESC LIMIT 100))
+        ORDER BY "createdAt" DESC, id DESC`, [ownerId]);
       const rows = await pool.query<RequestRow & { ref: string; version: string; eligible: boolean; visible: boolean }>(`
         SELECT ${requestColumns}, s.ref, s.version,
           (s."revokedAt" IS NULL AND s.readable) AS visible,
@@ -134,7 +139,21 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
            r."cancelledAt" IS NULL AND r."withdrawnAt" IS NULL AND r.decision IS DISTINCT FROM 'rejected') AS eligible
         FROM "schoolTaskRequest" r JOIN "schoolTaskIntent" i ON i.id = r.id
         JOIN "schoolTaskSource" s ON s.id = i."sourceId" JOIN "schoolTaskGrant" g ON g.id = i."grantId"
-        WHERE r."ownerId" = $1 ORDER BY i."createdAt" DESC, i.id DESC LIMIT 100`, [ownerId]);
+        WHERE r."ownerId" = $1 AND (
+          (r."cancelledAt" IS NULL AND r."withdrawnAt" IS NULL AND r.decision IS DISTINCT FROM 'rejected')
+          OR r.id IN (
+            SELECT h.id FROM "schoolTaskRequest" h JOIN "schoolTaskIntent" hi ON hi.id = h.id
+            WHERE h."ownerId" = $1 AND (h."cancelledAt" IS NOT NULL OR h."withdrawnAt" IS NOT NULL OR h.decision = 'rejected')
+            ORDER BY hi."createdAt" DESC, hi.id DESC LIMIT 100))
+        ORDER BY i."createdAt" DESC, i.id DESC`, [ownerId]);
+      // Grants are rendered inside their source card. Include parents of every
+      // selected grant/request even if those sources are outside revoked history.
+      const sourceIds = [...new Set([...grants.rows, ...rows.rows].map(row => row.sourceId))];
+      const sources = await pool.query<SourceRow>(`SELECT * FROM "schoolTaskSource" WHERE "ownerId" = $1
+        AND ("revokedAt" IS NULL OR id = ANY($2::uuid[]) OR id IN (
+          SELECT id FROM "schoolTaskSource" WHERE "ownerId" = $1 AND "revokedAt" IS NOT NULL
+          ORDER BY "revokedAt" DESC, id DESC LIMIT 100))
+        ORDER BY ref, version, id`, [ownerId, sourceIds]);
       const events = await pool.query<AuthorityEvent & { createdAt: Date }>(`SELECT id, "eventType", "subjectId", reason, "createdAt"
         FROM "authorityAuditEvent" WHERE "ownerId" = $1 ORDER BY "createdAt" DESC, id DESC LIMIT 100`, [ownerId]);
       const requests: ApprovalView[] = rows.rows.map(r => ({ id: r.id, intentId: r.id, ownerId, intentHash: r.intentHash,

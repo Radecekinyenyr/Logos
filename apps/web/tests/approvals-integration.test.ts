@@ -329,4 +329,121 @@ describe('persistent school task authority', { concurrency: false }, () => {
     assert.equal(serialized.includes(f.draft.title), false);
     assert.equal(serialized.includes('Na pondělí přinést atlas.'), false);
   });
+
+  async function listedProposal(headers: Headers, owner: string, ref: string) {
+    const sourceId = await sources.registerSource(owner, { ref, version: 'v1', body: 'Synthetic list regression.',
+      readable: true, draftAllowed: true, createAllowed: true });
+    const grantId = await service.grant(headers, { sourceId, idempotencyKey: randomUUID() });
+    const id = await preparation.prepare(owner, grantId, async () => ({ title: ref }));
+    const { intentHash } = (await db.pool.query<{ intentHash: string }>('SELECT "intentHash" FROM "schoolTaskIntent" WHERE id = $1', [id])).rows[0];
+    return { sourceId, grantId, id, command: { requestId: id, intentHash, choice: 'approve' } };
+  }
+  test('more than 100 open sources, grants and requests remain manageable and owner-isolated', async () => {
+    const headers = await login();
+    const other = await login('other-approval@example.invalid');
+    const foreign = await listedProposal(other, otherId, `foreign/${randomUUID()}`);
+    // Old sources sort after all the newer sources, reproducing the source limit too.
+    const pending = await listedProposal(headers, ownerId, `zz-old-pending/${randomUUID()}`);
+    const approved = await listedProposal(headers, ownerId, `zz-old-approved/${randomUUID()}`);
+    await service.decide(headers, approved.command);
+    const newer: Awaited<ReturnType<typeof listedProposal>>[] = [];
+    for (let i = 0; i < 101; i++) newer.push(await listedProposal(headers, ownerId, `aa-new/${i}/${randomUUID()}`));
+    const view = await service.list(headers);
+    for (const record of [pending, approved, ...newer]) {
+      assert.ok(view.sources.some(s => s.id === record.sourceId), 'every open source is reachable');
+      assert.ok(view.grants.some(g => g.id === record.grantId), 'every unrevoked grant is reachable');
+      assert.ok(view.requests.some(r => r.id === record.id), 'every open request is reachable');
+    }
+    const foreignView = await service.list(other);
+    for (const [ownRows, foreignRows, ownId, foreignId] of [
+      [view.sources, foreignView.sources, pending.sourceId, foreign.sourceId],
+      [view.grants, foreignView.grants, pending.grantId, foreign.grantId],
+      [view.requests, foreignView.requests, pending.id, foreign.id],
+    ] as const) {
+      assert.ok(!ownRows.some(r => r.id === foreignId));
+      assert.ok(!foreignRows.some(r => r.id === ownId));
+    }
+    await assert.rejects(service.revoke(other, { kind: 'grant', id: pending.grantId }), failure('forbidden'));
+    await assert.rejects(service.decide(other, pending.command), failure('forbidden'));
+    await service.decide(headers, pending.command);
+    await service.decide(headers, { ...approved.command, choice: 'withdraw' });
+    await service.revoke(headers, { kind: 'grant', id: pending.grantId });
+    await service.revoke(headers, { kind: 'grant', id: pending.grantId });
+    const after = await service.list(headers);
+    assert.equal(after.grants.find(g => g.id === pending.grantId)!.revoked, true);
+    assert.equal(after.sources.find(s => s.id === pending.sourceId)!.revoked, false);
+    assert.equal(after.requests.find(r => r.id === pending.id)!.eligible, false);
+    assert.ok(after.requests.find(r => r.id === approved.id)!.withdrawnAt);
+    assert.equal(after.requests.find(r => r.id === newer[0].id)!.eligible, true);
+    assert.equal(await eventCount(pending.grantId, 'grant.revoked'), 1);
+    await service.revoke(headers, { kind: 'source', id: pending.sourceId });
+    assert.equal(await eventCount(pending.sourceId, 'source.revoked'), 1);
+  });
+  test('bounded closed history cannot hide open records or their revoked parent sources', async () => {
+    const headers = await login();
+    const open = await listedProposal(headers, ownerId, `zz-open/${randomUUID()}`);
+    const grantParent = await listedProposal(headers, ownerId, `zz-grant-parent/${randomUUID()}`);
+    const requestParent = await listedProposal(headers, ownerId, `zz-request-parent/${randomUUID()}`);
+    await service.decide(headers, { ...grantParent.command, choice: 'reject' });
+    await service.decide(headers, requestParent.command);
+    await service.revoke(headers, { kind: 'source', id: grantParent.sourceId });
+    await service.revoke(headers, { kind: 'source', id: requestParent.sourceId });
+    await service.revoke(headers, { kind: 'grant', id: requestParent.grantId });
+    const closed: Awaited<ReturnType<typeof listedProposal>>[] = [];
+    for (let i = 0; i < 101; i++) {
+      const record = await listedProposal(headers, ownerId, `aa-closed/${i}/${randomUUID()}`);
+      if (i % 3 === 0) {
+        await service.decide(headers, record.command);
+        await service.decide(headers, { ...record.command, choice: 'withdraw' });
+      } else {
+        await service.decide(headers, { ...record.command, choice: 'reject' });
+      }
+      await service.revoke(headers, { kind: 'grant', id: record.grantId });
+      await service.revoke(headers, { kind: 'source', id: record.sourceId });
+      closed.push(record);
+    }
+    const view = await service.list(headers);
+    assert.equal(view.requests.find(r => r.id === open.id)!.eligible, true);
+    assert.ok(view.grants.some(g => g.id === open.grantId && !g.revoked));
+    assert.ok(view.sources.some(s => s.id === open.sourceId && s.usable));
+    assert.ok(view.grants.some(g => g.id === grantParent.grantId && !g.revoked));
+    assert.ok(!view.requests.some(r => r.id === grantParent.id), 'old rejected request is outside bounded history');
+    assert.ok(!view.grants.some(g => g.id === requestParent.grantId), 'old revoked grant is outside bounded history');
+    for (const record of [grantParent, requestParent]) {
+      const source = view.sources.find(s => s.id === record.sourceId)!;
+      assert.ok(source, 'a displayed grant/request always has its source in the UI');
+      assert.equal(source.body, null);
+      assert.equal(source.revoked, true);
+    }
+    const request = view.requests.find(r => r.id === requestParent.id)!;
+    assert.equal(request.eligible, false);
+    assert.equal(request.title, 'Obsah zdroje byl odvolán');
+    assert.equal(view.grants.filter(g => g.revoked).length, 100);
+    assert.equal(view.requests.filter(r => r.decision === 'rejected' || r.withdrawnAt || r.cancelledAt).length, 100);
+    assert.equal(view.audit.length, 100);
+    assert.ok(!view.sources.some(s => s.id === closed[0].sourceId), 'unreferenced old revoked source is outside history');
+    assert.ok(!view.requests.some(r => r.id === closed[0].id));
+    assert.ok(view.requests.some(r => r.id === closed.at(-1)!.id));
+    await service.revoke(headers, { kind: 'grant', id: grantParent.grantId });
+    await service.decide(headers, { ...requestParent.command, choice: 'withdraw' });
+    await service.decide(headers, { ...requestParent.command, choice: 'withdraw' });
+    assert.equal(await eventCount(grantParent.grantId, 'grant.revoked'), 1);
+    assert.equal(await eventCount(requestParent.id, 'request.withdrawn'), 1);
+  });
+  test('more than 100 superseded revisions keep the current request and bound cancelled history', async () => {
+    const headers = await login();
+    const first = await listedProposal(headers, ownerId, `revisions/${randomUUID()}`);
+    const revisions = [first.id];
+    for (let i = 0; i < 101; i++) {
+      revisions.push(await preparation.prepare(ownerId, first.grantId, async () => ({ title: `Revision ${i}` })));
+    }
+    const view = await service.list(headers);
+    assert.ok(!view.requests.some(r => r.id === first.id));
+    assert.equal(view.requests.filter(r => r.cancelledAt).length, 100);
+    assert.equal(view.requests.find(r => r.id === revisions[1])!.eligible, false);
+    assert.equal(view.requests.find(r => r.id === revisions.at(-1))!.eligible, true);
+    await assert.rejects(service.decide(headers, first.command), failure('conflict'));
+    const current = view.requests.find(r => r.id === revisions.at(-1))!;
+    await service.decide(headers, { requestId: current.id, intentHash: current.intentHash, choice: 'approve' });
+  });
 });

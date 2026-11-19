@@ -45,11 +45,15 @@ Audit a záměry mají ochranu proti UPDATE/DELETE/TRUNCATE; rozsah zdroje a gra
 
 Stránka `/approvals` ukazuje přesnou verzi, původní podklad, účel, účinek, termín, publikum, platnost, stav a historii. Obsah se escapuje. Vlastník může udělit/odvolat pověření, odvolat použití zdroje, schválit/zamítnout a odvolat již udělený souhlas. Bez interně registrovaných syntetických zdrojů zůstává přehled prázdný. UI výslovně říká, že úkol nevznikl a vykonávání zatím není připojené.
 
+Limit historie nesmí skrýt ovládání aktivních záznamů. Přehled proto vrací všechny neodvolané zdroje a granty a všechny žádosti, které nejsou zamítnuté, nahrazené ani s odvolaným souhlasem. Zahrnuje i schválené žádosti s dosud neodvolaným souhlasem. Expirace ani odvolání souvisejícího zdroje/grantu samy o sobě záznam z tohoto přehledu neodstraňují; stále dostupná revokace či odvolání souhlasu neobnovují jeho použitelnost.
+
+Ke každému seznamu se přidává nejvýše 100 uzavřených záznamů: odvolané zdroje podle času odvolání a ID; odvolané granty a zamítnuté/nahrazené žádosti či žádosti s odvolaným souhlasem podle času vytvoření a ID. Seznam zdrojů navíc vždy zahrnuje rodiče všech zobrazených grantů a žádostí, aby grant nezmizel z vnořeného UI a návrhu nechyběl podklad. Odvolaný či nečitelný obsah přitom zůstává skrytý. Všechny části výběru jsou omezené na ověřeného vlastníka. Auditní přehled zůstává omezen na 100 nejnovějších událostí. Nejde o úplný prohlížeč historie; počet neuzavřených záznamů nyní není zastropován. Případné budoucí stránkování musí zachovat dostupnost všech těchto záznamů i vazeb.
+
 ## Migrace, retence a PR 1C
 
 `0003-approvals.sql` je nová migrace přes existující `auth:migrate`. Historické `0001` a `0002` ani task audit se nemění. Testy ověřují fresh/repeat/concurrent migraci, upgrade s existujícími úkoly a auditem i zachování auth dat/checksumů. Runtime migrace nespouští. Návrat vyžaduje obnovu předmigrační zálohy do oddělené DB a odpovídající checkout; žádný automatický down.
 
-Syntetické záznamy se automaticky nemažou. Seznamy ukazují nejvýše 100 položek, což není retence. Reálná data a vzdálený provoz vyžadují gates z [SECURITY.md](SECURITY.md) a [AUTHENTICATION.md](AUTHENTICATION.md), včetně otestované obnovy a procesu odstranění dat.
+Syntetické záznamy se automaticky nemažou. Omezení zobrazené uzavřené historie není retence. Reálná data a vzdálený provoz vyžadují gates z [SECURITY.md](SECURITY.md) a [AUTHENTICATION.md](AUTHENTICATION.md), včetně otestované obnovy a procesu odstranění dat.
 
 PR 1C musí ve **stejné transakci pod zámkem vlastníka** znovu ověřit aktuální autoritu a neodvolaný souhlas, zajistit nejvýše jeden účinek na logický návrh napříč verzemi/granty, vytvořit úkol, pravdivý task audit a záznam výsledku. `maxEffects = 1` je v PR 1B uložený limit; jeho atomické čerpání zatím není implementované, protože žádný účinek není dostupný. Nesmí volat existující přímou cestu pod falešným `direct_user_command` ani se spoléhat na `eligible` z předchozího čtení. Odvolání souhlasu se pak musí serializovat se zápisem; již potvrzený účinek nebude tvrditelně odvolatelný. Background identita, fronta a obnova běhu patří do dalších kroků.
 
@@ -59,13 +63,14 @@ PR 1C musí ve **stejné transakci pod zámkem vlastníka** znovu ověřit aktu�
 
 Negativní scénáře zahrnují chybějící/cizí/revokovanou session, roli a ban, origin, podvrženou autoritu, chybějící práva zdroje, změnu při přípravě, neměnnost, revokaci před/po rozhodnutí, souběh rozhodnutí a revokace, expiraci během čekání na zámek, sticky zamítnutí i s novým grantem, odvolání souhlasu, rollback auditu a zákaz zápisu úkolu. Browser scénáře na desktopovém a mobilním viewportu ověřují udělení grantu, přesný obsah, ztracenou odpověď s retry, odvolání souhlasu, revokaci session a skrytí obsahu po revokaci zdroje.
 
-### Doložené lokální ověření — 19. 11. 2026
+### Doložené lokální ověření po opravě limitů přehledu — 19. 11. 2026
 
 Node 24.22.1, izolovaný PostgreSQL 17.12 v dokumentovaném dočasném kontejneru na loopback portu 55432, syntetická data a náhodná vlastní schémata.
 
 - `npm test`: 30 doménových a 12 auth/aplikačních testů prošlo, včetně nezměněné regrese PR 1A.
-- `npm run test:integration`: 65 testů prošlo, včetně souběhu, expirace během prokázaného čekání na zámek, rollbacku auditu a upgrade zachovávajícího původní data/checksumy.
-- `npm run test:e2e`: 22 testů prošlo v desktopovém i mobilním viewportu. Použit systémový Chromium 156.0.8078.79 přes dokumentovaný `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`; stažení připnutého Playwright prohlížeče bylo odmítnuto HTTP 403. Skutečný iPhone/Safari nebyl ověřen.
+- `npm run test:integration`: 68 testů prošlo, včetně souběhu, expirace během prokázaného čekání na zámek, rollbacku auditu a upgrade zachovávajícího původní data/checksumy.
+- `npm run test:e2e`: 24 testů prošlo v desktopovém i mobilním viewportu. Použit systémový Chromium 156.0.8078.79 přes dokumentovaný `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`; při původním ověření bylo stažení připnutého Playwright prohlížeče odmítnuto HTTP 403. Skutečný iPhone/Safari nebyl ověřen.
+- Nové regrese ověřují více než 100 otevřených záznamů, více než 100 uzavřených záznamů i nahrazených revizí, izolaci vlastníků, individuální revokaci staršího grantu, dostupnost starších žádostí a zachování souvisejících odvolaných zdrojů při skrytém obsahu. Dva integrační scénáře před opravou reprodukovaly ztrátu dostupnosti; po opravě prošly. Browser ověřil skutečné ovládání staršího grantu, zdroje, čekající žádosti i souhlasu nad limitem 100.
 - Typecheck, lint, produkční build a `npm audit --audit-level=moderate` prošly (0 zranitelností). Závislosti ani lockfile se neměnily; `npm ci` použilo pracovní cache, protože výchozí cache nebyla zapisovatelná.
 - Provedena vlastní kontrola celého diffu, lokálních dokumentačních odkazů a `git diff --check`. Vlastní kontrola nenahrazuje nezávislé review. Lokální Node 26 a připnutý browser jsou ponechány CI; výsledek CI se ověřuje pro konkrétní commit v PR.
 
