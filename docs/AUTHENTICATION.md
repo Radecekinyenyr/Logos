@@ -13,6 +13,12 @@ Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace 
 - Přihlášení má **společný databázový limit 5 pokusů za 60 sekund**, ostatní endpointy výchozí limit 100/60 s plus přísnější pravidla knihovny. Počítají se i úspěšné pokusy. Hlavičky klientské IP se nepovažují za důvěryhodné, proto jejich změna limit neobejde. To je konzervativní výchozí nastavení pro současnou instalaci s jedním operátorem; jiný klient může vyčerpat společný limit. Před víceuživatelským provozem navrhnout důvěryhodný ingress a per-account/per-IP pravidla. Nezapínat `disableIpTracking`.
 - Logy poskytovatele jsou redukované na pevné značky bez zpráv, URL, přihlašovacích údajů a DB chyb. Jde o provozní signál, nikoliv plný bezpečnostní audit. Telemetrie Better Auth je vypnutá.
 
+## Background identita — cílová návaznost, dosud neimplementováno
+
+Současné guardy a session pravidla zůstávají pro interaktivní vstupy. Worker nesmí používat dlouhodobě uloženou cookie operátora ani předstírat přímý příkaz. Jeho budoucí aplikační vstup ověří identitu runtime, vlastníka a stav účtu, identitu běhu, explicitní účel a platné serverové pověření. Better Auth session sama není delegovaný grant; role admin neuděluje autonomnímu modelu neomezené pravomoci.
+
+Zákaz účtu, odvolání grantu a odpojení konektoru musí zablokovat další účinky. Doporučení oddělit běžné odhlášení od pozastavení autonomie vyžaduje před background provozem uzavřít konkrétní chování a srozumitelně je zobrazit uživateli. To nemění nynější logout ani nezavádí výjimku z autorizace. Cílová pravidla jsou v [SECURITY.md](SECURITY.md), návrh běhů v [INTELLIGENCE.md](INTELLIGENCE.md).
+
 ## Lokální příprava
 
 Vyžaduje Node.js 24 nebo 26, npm a PostgreSQL 17. Z kořene:

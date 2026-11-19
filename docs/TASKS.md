@@ -34,6 +34,18 @@ Návrat na starší checkout se provádí obnovou předmigrační zálohy do odd
 
 V syntetické vývojové fázi není automatická retence ani mazání úkolů/auditu. Pro skutečná data je nutné předem stanovit retenci, proces odstranění dat, obnovu přístupu a záloh a ostatní provozní gates. Omezení UI na 100 položek není retenční politika. Zákaz mazání účtu s úkoly platí i pro auth API; pro obnovu přístupu se nesmí spoléhat na smazání původního účtu.
 
+## Budoucí autonomní vstup — návrh, ne implementace
+
+První autonomní řez navazuje na zdejší validaci, idempotenci a atomický audit, ale nesmí používat přímou cestu k vydávání agentní iniciativy za uživatelský příkaz. Vyžaduje explicitní účel a vazbu na platné uživatelské pověření, i bez plného systému dlouhodobých cílů.
+
+Aplikační služba ověří background identitu, vlastníka, zdroje, rozsah grantu, aktuální policy a případný souhlas přesné verze záměru. Validace a doménový zápis se mohou sdílet s přímým vstupem; původ obsahu a autorizační základ zůstávají oddělené.
+
+Současné `TaskCreatedEvent`, PostgreSQL adapter i CHECK omezení `taskAuditEvent` dovolují pouze `direct_user_command` a nulový `actionRequestId`. Budoucí delegovaný zápis musí rozšířit kontrakt a perzistenci novou migrací při zachování historických záznamů, idempotence a atomického pravdivého auditu. Přidání obecného auditu vedle nepravdivé task události není řešení. Aplikované `0001`/`0002` migrace neměnit.
+
+Text úkolu a termín mohou být odvozenými osobními daty. Čtení zdroje samo neopravňuje přenést jeho obsah do úkolu; kontrolovat účel, místo uložení a publikum podle [SECURITY.md](SECURITY.md#odvozena-data-a-predavani). Soukromý místní úkol není automaticky povoleným cílem každého přečteného údaje. Výklad relativních termínů musí zachovat zdroj a časový kontext; nynější `dueDate` zůstává kalendářním datem.
+
+Tento návrh nemění současné chování přímého vytvoření bez druhého potvrzení. Pokud vytvoření úkolu později spustí notifikaci, synchronizaci nebo jiné workflow, znovu posoudit původní předpoklad „bez dalších účinků“ podle ADR-011. Etapy a regresní scénáře jsou v [ROADMAP.md](ROADMAP.md).
+
 ## Ověření
 
 Kořenové `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:integration` a `npm run test:e2e`. Integrační scénáře: vlastníci, zakázaný/neoprávněný účet, revokace/expirace, origin, podvržená autorita, souběh, konflikt parametrů, rollback auditu, výpadek session úložiště a ochrana auditních řádků. Browser scénáře na desktopu i mobilu: vytvoření bez potvrzovací fronty, reload a historie, doslovné zobrazení škodlivého textu, ztracená odpověď s retry a revokace před odesláním.

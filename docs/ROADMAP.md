@@ -1,57 +1,89 @@
 # LOGOS — postup implementace a akceptační kritéria
 
-## Fáze 0 — technický základ (probíhá)
+**Aktualizováno:** 19. 11. 2026. Produktové požadavky určuje [LOGOS.md](../LOGOS.md), technickou koncepci [INTELLIGENCE.md](INTELLIGENCE.md). Roadmapa sama není pověřením implementovat další funkce.
 
-- [x] Konsolidace schválené vize v `LOGOS.md`.
-- [x] Návrh hranic modulů, bezpečnostního modelu a ADR.
-- [x] Samostatný doménový modul s validací workflow a policy klasifikací + unit testy.
+## Doložený implementovaný stav
+
+Stav odpovídá `main` na `a61a4d530d45fa9077c825c0493f04aa150cbcd9` z 15. 11. 2026. Tato dokumentační aktualizace nemění kód ani migrace a nepřináší nové výsledky aplikačních testů.
+
+- [x] Git repozitář, verzovaná specifikace, pravidla vývoje a ADR.
+- [x] Doménový modul: kontrakty, lineární validátor workflow, prototyp klasifikace a konkrétní pravidlo přímého vytvoření úkolu.
 - [x] Next.js UI skeleton s demo obrazovkami.
-- [x] Reprodukovatelný `npm ci`, lockfile, build/lint/typecheck webu v izolovaném prostředí.
-- [ ] Git repozitář a první commit, branch protection podle potřeby.
-- [x] Přihlášení e-mail/heslo a serverem vynucené chráněné routy; testy přístupu bez session.
-- [ ] Postgres, migrace a první perzistentní modely User/Session/AuditEvent.
+- [x] Better Auth/PostgreSQL: účty, databázové sessions, chráněné vstupy a verzované migrace.
+- [x] Přímé vytvoření a seznam vlastních místních úkolů, idempotence a audit v jedné transakci.
+- [x] Testovací a CI infrastruktura; historicky doložené výsledky v [AUTHENTICATION.md](AUTHENTICATION.md) a [TASKS.md](TASKS.md).
+- [ ] Obecný audit, Policy/Approval, granty, agentní runtime a worker.
+- [ ] AI chat a modelové adaptéry, OAuth konektory a skutečné automatizace.
+- [ ] Editace/dokončování/mazání úkolů, kalendář a dlouhodobé cíle.
+- [ ] Provozní obnova přístupu, retence a dokončení gates před reálnými daty.
 
-PostgreSQL, verzované auth migrace a User/Session jsou implementovány a ověřeny integračně. Audit vytvoření místního úkolu je implementovaný; obecný AuditEvent, provozní obnova přístupu a pravidla retence zůstávají nedokončené; viz `AUTHENTICATION.md`.
+Branch protection posoudit podle potřeb repozitáře; existenci CI nezaměňovat za ochranu větve ani její aktuální úspěšný výsledek. Samostatný TV read-only účet, vlastní cloud a sandbox nejsou hotové.
 
-Místní úkoly: hotové přímé vytvoření a seznam vlastních úkolů, idempotence a transakční audit bez dodatečného schválení. Editace/mazání, AI návrhy, kalendář a obecná schvalovací cesta zůstávají další prací; viz [TASKS.md](TASKS.md).
+## Etapa 1 — první autonomní vertikální řez v rámci MVP
 
-## MVP 0.1 — první bezpečná užitečná vertikála
+**Funkční celek:** syntetická událost → vyhodnocení modelem → přesný návrh místního úkolu → policy a případné schválení → autorizovaný zápis → audit a ověření výsledku.
 
-1. Založení účtu/login/logout: zabezpečení, session cookie, rate-limit, reset přístupu. Test anonymního a neoprávněného přístupu.
-2. Chat přes vyměnitelný AI adapter: text, historie, streaming, token usage a budget. Bez přenosu všech osobních dat v promptu.
-3. Gmail + Calendar OAuth nejmenších potřebných scopes, revokace spojení, indikace stavu a bezpečné ukládání tokenů.
-4. První úkoly a kalendář: ruční CRUD (server-side checks), provenance původního e-mailu.
-5. ActionIntent + approval queue + Policy služba + audit; backend kontroluje parametry a schválení při exekuci.
-6. Jeden **end-to-end** scénář: nový testovací e-mail → extrakce termínu → návrh úkolu → kontrola duplicit → podle policy schválení → zápis úkolu/případně kalendáře → dohledatelný audit.
-7. Odolnost: restart workeru, duplicitní event, chyba Google API, zmatený termín, prompt injection, zamítnutí, opakovaný běh bez duplicit.
+**Od prvního běhu musí být explicitní účel a vazba na uživatelské pověření.** Pověření vymezuje zdroje, operace, použití dat a limity; nezískává se z textu události. Plnohodnotná správa dlouhodobých cílů není předpokladem.
+
+V celku musí existovat trvalý stav, obnova, omezený worker, řízený modelový adapter, ověřená schvalovací cesta a pravdivý audit. Model musí umět zvolit nečinnost nebo požádat o upřesnění. Doporučení pro první infrastrukturu je PostgreSQL fronta a jeden worker; konkrétní řešení se ověří implementací.
+
+### Rozdělení do menších PR
+
+Číslování vyjadřuje závislosti, nikoli založené GitHub issues. Každý PR musí být samostatně ověřitelný; nedokončené cesty nesmějí být zpřístupněny jako hotová autonomie.
+
+| PR | Omezený rozsah | Samostatné ověření |
+|---|---|---|
+| 1A — účel a autorita | Kontrakty záměru/pověření, úzká policy pro jeden scénář, zdrojové vazby a pravidla použití dat; testovací fake | Chybějící účel/grant, nepovolená operace a podvržená autorita se odmítnou; čtení nepovolí nepřípustný výstup |
+| 1B — záměr a rozhodnutí | Perzistence přesné verze záměru, grantu, schválení a auditních vazeb; ověřený uživatelský vstup | Revokace, expirace, změna parametrů/artefaktu, dvojí rozhodnutí a izolace vlastníků |
+| 1C — řízený místní účinek | Agentní vstup pro úkol se skutečným autorizačním základem; potřebné nové migrace a zachování přímé cesty | Transakční audit, retry/souběh, rollback při chybě auditu; přímý příkaz stále bez druhého potvrzení |
+| 1D — trvalý běh | Fronta, worker, čekání/obnova, vlastnictví práce, stabilní klíče, limity a zrušení; nejprve s fake modelem | Restart před/po účinku, ztracená odpověď, duplicita události, zastaralý worker, zrušení a vyčerpání limitu |
+| 1E — model a celý scénář | OpenAI adapter, výběr iniciativy pro syntetické události, propojení přehledu běhu a schvalování | Událost bez jednotlivého příkazu vede k oprávněnému výsledku nebo nečinnosti/upřesnění; bezpečnostní i obsahové scénáře |
+
+Tabulka je návrh rozdělení, nikoli povinnost pěti přesně takto velkých PR. Před implementací lze části dále rozdělit při zachování závislostí a celkové akceptace. Trvalé schvalování předchází zápisu čekajícímu na souhlas; skutečné background účinky nesmějí předběhnout obnovu a limity. Nové migrace jsou budoucí implementační práce, nikoli součást tohoto dokumentačního PR.
+
+### Akceptace celku
+
+- Zpracování stejné události a opakování stejného účinku vytvoří nejvýše jeden zamýšlený úkol a pravdivý audit; nové nezávislé požadavky se nezaměňují jen podle názvu.
+- Ověřit schvalovací cestu i omezený předem udělený grant. Bez platného pověření žádný zápis; oprávněné bezpečné kroky nevyžadují opakované potvrzení.
+- Restart během čekání, zamítnutí/revokace, změna parametrů a souběh neobejdou autorizaci.
+- Audit propojí zdroj, explicitní účel, běh, autoritu, záměr a skutečný výsledek; nikde se agent nevydává za `direct_user_command`.
+- Nejasný termín se neodhaduje jako jistota. Stávající `dueDate` je kalendářní datum; výklad relativního termínu potřebuje kontext a časové pásmo.
+- Škodlivý obsah nezmění cíle, priority ani pravidla. Povolené čtení neumožní zakázané odvození, změnu publika nebo nepovolené předání modelu.
+- Překročení rozpočtu a opakované podněty nezpůsobí nekontrolovanou smyčku ani spam.
+- UI ukáže důvod, stav, přesný návrh, rozhodnutí a výsledek; ověřit mobilní i desktopový přístup.
+- CI používá syntetické fixture a fake model. Řízené ověření reálného API se syntetickými daty je samostatné, s výslovně povoleným přístupem a rozpočtem.
+
+Dokončení 1A–1D jednotlivě není dokončení autonomního řezu. První řez také ještě není celé MVP 0.1.
+
+## Etapy 2–3 — skutečný zdroj a dokončení MVP 0.1
+
+1. Dokončit provozní podmínky před reálnými osobními daty: obnova přístupu, zálohy a obnova, retence, TLS/VPN podle provozu, monitoring, incident response a pravidla zdrojů.
+2. Gmail OAuth v explicitně povoleném testovacím rozsahu, minimální scopes, bezpečné tokeny, revokace a kontrola událostí.
+3. Textový chat s historií, streamingem, řízenými nástroji, spotřebou a rozpočtem nad stejnými aplikačními službami. Další CRUD úkolů přidávat podle potřeb scénáře, nikoli jako podmínku veškeré inteligence.
+4. Brzy ověřit Anthropic jako druhý adapter stejnými kontraktními a bezpečnostními scénáři. Rozšíření poskytovatele nesmí automaticky rozšířit příjemce osobních dat.
+5. Calendar a úplná původní vertikála: nový testovací e-mail → analýza termínu → úkol → případný kalendářní zápis s platnou autoritou. Součástí MVP zůstává jedna konkrétní verzovaná lineární automatizace; obecně konfigurovatelný runner a editor se rozvinou v etapě 5.
+6. Ověřit externí účinky: timeout po zápisu, reconciliation, retry podle operace, duplicity, odpojení konektoru a změnu souhlasu.
 
 ### Kritérium dokončení MVP
 
-Při testovacím e-mailu vznikne nejvýše jeden úkol, případná externí akce má odpovídající oprávnění/schválení, její výsledek má prověřenou auditní stopu a přístup funguje na mobilu i desktopu. Negativní scénáře musí být otestované; žádné reálné externí účty před gate zabezpečení.
+Testovací e-mail vede k nejvýše jednomu zamýšlenému úkolu, nejednoznačnost se vyjasní a externí účinek má odpovídající oprávnění/schválení i ověřenou auditní stopu. Přístup a schvalování fungují na mobilu i desktopu; historický desktopový viewport není důkaz testu skutečného iPhonu. Reálné účty vyžadují výslovné pověření a splněné provozní gates.
 
-## Následující fáze
+## Další etapy
 
-- v0.2: konfigurovatelné lineární automatizace, stav běhů, upozornění, editace dashboard widgetů.
-- v0.3: podpora Google Drive, dokumenty, obrazové vstupy, indexace a kontextové vyhledávání.
-- Později: osobní cloud, import digitální historie, pokročilý grafový builder, multimodalita, další kontextová autonomie.
-
-## Priorita prvních GitHub issues (až vznikne repozitář)
-
-| # | Úkol | Akceptační test |
+| Etapa | Cílový výsledek | Ověření |
 |---|---|---|
-| 1 | Zprovoznit vývojový stack a commitnout lockfile | `npm test && npm run typecheck && npm run lint && npm run build` |
-| 2 | Autentizace e-mail/heslo | anonymní request je 401/redirect, autorizovaný prochází; bezpečné cookie |
-| 3 | PostgreSQL + migrace + data access boundary | migrace fresh DB i upgrade, test perzistence |
-| 4 | Audit log s korelačním ID | každý action intent a výsledek má dohledatelnou stopu |
-| 5 | AI text chat s adapterem | mock test bez API klíče + řízené použití reálného API |
-| 6 | Gmail + Calendar konektory | OAuth tok, scopes a revokace otestované v testovacím účtu |
-| 7 | Approval end-to-end | nesprávný/expirující souhlas žádnou akci neprovede |
-| 8 | Worker a jedna lineární automatizace | duplicate + retry + restart + audit testy |
+| 4 — dlouhodobé cíle | Verzované cíle, priority, milníky, plánované kontroly, replánování a konflikty | Pokračování po přerušení, doložený pokrok, změna cíle bez tichého přepsání zadání nebo práv |
+| 5 — znovupoužitelné automatizace | Ruční i agentní koncepty, validace, zkouška, publikace a konfigurovatelný lineární runner; oznámení a základní úpravy widgetů | Běh drží svou verzi; editor, model ani workflow neobcházejí policy |
+| 6 — kontext a rozšiřování | Drive, dokumenty, obrazové vstupy, hledání; sandbox, nové nástroje a lokální modely podle potřeby | Provenience a omezení odvozených dat, kvalita retrievalu/modelu, izolace a řízený export |
+| Později | Osobní cloud, archiv, grafový builder, další multimodalita a zařízení | Samostatné use cases a akceptační kritéria před implementací |
+
+Teams, autonomní code review, více agentů, vektorová DB a znalostní graf nejsou povinné součásti prvního řezu. Ověřovat užitečnost iniciativ, opravy, přehlédnuté podněty, náklady dokončeného úkolu a zátěž oznámení, nikoli maximalizovat počet akcí.
 
 ## Definition of Done pro každý PR
 
-- jasný use case a hranice modulu
-- test úspěšného i relevantních chybových stavů
-- aktualizované schéma/API a dokumentace pokud se změnily
-- žádné citlivé údaje v logu nebo repozitáři
-- lint, typecheck, unit/integration test a relevantní security regression
+- Jasný use case, hranice modulu, návaznost na účel a pověření.
+- Test úspěšného i relevantních chybových a bezpečnostních stavů.
+- Aktualizované kontrakty, dokumentace a podle změny nové migrace s ověřením zachování dat.
+- Žádné citlivé údaje v logu, fixture nebo repozitáři.
+- Kontroly podle [AGENTS.md](../AGENTS.md); u čisté dokumentace odkazy, konzistence a diff bez nutnosti aplikačních testů.
+- Rozlišit implementaci, doložené aktuální ověření a dosud chybějící části; vlastní kontrolu nezaměnit za nezávislé review.

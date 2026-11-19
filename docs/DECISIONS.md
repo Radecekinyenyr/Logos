@@ -1,6 +1,8 @@
 # LOGOS — architektonická rozhodnutí (ADR-lite)
 
-`Approved` = rozhodnutí podpořené schválenou produktovou vizí. `Provisional` = technický směr, který musí projít ověřením před integrací s reálnými daty.
+`Approved` = rozhodnutí podpořené výslovným schválením uživatele; neznamená hotovou implementaci. `Provisional` = doporučený technický směr, který musí projít ověřením před integrací s reálnými daty. Koncepce je v [INTELLIGENCE.md](INTELLIGENCE.md), stav implementace v [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Aktualizace 19. 11. 2026 zachovává rozhodnutí a stavy ADR-001 až ADR-011. Uživatel schválil produktový a architektonický směr a doplnil pravidla odvozených dat, explicitní účel prvního řezu a jeho postupné dodání; technické detaily tím nepřecházejí automaticky do `Approved`.
 
 | ID | Stav | Rozhodnutí | Důvod / možnost změny |
 |---|---|---|---|
@@ -22,6 +24,28 @@
 Jediný příkaz `tasks.create` pro vlastní soukromý úkol je po ověření operátora a originu proveden bez dalšího potvrzení. Aplikační služba skládá důvěryhodný kontext a volá čisté pravidlo v core a PostgreSQL adapter. Parametry požadavku nesmějí určovat vlastníka, druh operace, riziko ani oprávnění. Tabulky `task` a `taskAuditEvent` sdílejí transakci; idempotenci vynucuje unikátní klíč vlastníka a požadavku a otisk normalizovaných parametrů. Audit uchovává autorizační základ bez schvalovacího záznamu.
 
 Důvod: ověřit reálnou zápisovou cestu bez obecného policy enginu, workeru a předčasného schvalovacího subsystému. Omezení: jeden druh operace, bez externích účinků a automatických následků. Opětovně posoudit při zavedení AI/automatizací, sdílení, externích změn, retenčního mazání nebo nových následků vytvoření úkolu. Další moduly nesmějí tuto cestu používat k vydávání vlastních požadavků za přímé uživatelské příkazy. [Kontrakt a provozní hranice](TASKS.md).
+
+## ADR-012 — Autonomie v uživatelském pověření a účelové použití dat
+
+**Stav: Approved — cílový princip.** Schváleno uživatelem 19. 11. 2026 v navazující diskusi k aktualizaci LOGOS.md; implementace není součástí tohoto rozhodnutí.
+
+Logos podporuje reaktivní práci, proaktivní iniciativu i dlouhodobé cíle. Model smí měnit pracovní plán v povoleném rozsahu, nikoli uživatelské cíle, priority, pravidla nebo vlastní oprávnění. Už první autonomní řez musí mít explicitní účel a vazbu na uživatelské pověření; plný systém dlouhodobých cílů může vzniknout později.
+
+Oprávnění číst zdroj samo neopravňuje použít jeho informace v odvozeném artefaktu ani je předat jinému příjemci. Omezení se neztrácejí transformací. Autorizaci vykonává backend, modelová iniciativa ji nezakládá. Autoritativní stav cílů, pověření a běhů zůstává v Logosu; ruční i agentní workflow používají stejné hranice.
+
+Důvod: vysoká autonomie s kontrolou uživatele bez předstírání, že čtení nebo modelové rozhodnutí uděluje další práva. Hranice a minimální postup jsou v [SECURITY.md](SECURITY.md). Konkrétní granty, datové politiky a chování odhlášení zůstávají otevřené.
+
+## ADR-013 — První perzistentní autonomní řez
+
+**Stav: Provisional.** Doporučené technické provedení schváleného směru, nikoli hotová infrastruktura.
+
+Doporučuje se jeden agentní runtime, PostgreSQL fronta a worker ze stejného projektu. Trvalý záměr, schválení, audit, idempotence a obnova jsou součástí prvního funkčního celku; dodat je lze v menších samostatně ověřitelných PR podle [ROADMAP.md](ROADMAP.md). Samostatné dokončení podpůrného PR není dokončení autonomie.
+
+Navazuje na ADR-007 a ADR-008: zachovat modulární monolit a OpenAI Responses jako první adapter, brzy ověřit Anthropic, později lokální modely. Rozšíření poskytovatelů nemění oprávnění předávat jim data. Není důvod nyní zavést broker, univerzální agent framework, vector DB nebo samostatné enginy pro každou logickou odpovědnost.
+
+ADR-011 zůstává platné pro existující přímé místní úkoly. Před autonomním zápisem je nutný nový ověřený vstup a pravdivý autorizační základ auditu; historické události ani aplikované migrace nepřepisovat. Interaktivní session a background pověření mají odlišné ověření identity, společnou povinnost autorizace.
+
+Ověřit v prvním řezu: restart, duplicity, souběh, revokaci, nejasný výsledek a limity. Přehodnotit frontu/orchestraci teprve při doložených problémech obnovy, časovačů, verzování nebo provozu. Sandbox a plné dlouhodobé cíle nejsou předpokladem tohoto řezu.
 
 ## Revizní pravidlo
 
