@@ -1,4 +1,6 @@
-# LOGOS — bezpečnostní hranice a hrozby v0.1
+# LOGOS — bezpečnostní hranice a hrozby
+
+**Aktualizováno:** 19. 11. 2026. Invarianty popisují požadované hranice; konkrétní implementovaný rozsah je uveden na konci a v [AUTHENTICATION.md](AUTHENTICATION.md). Agentní vykonávání, granty a obecné schvalování jsou cílový stav, ne hotová ochrana.
 
 **Základní politika: deny by default.** UI ani model nejsou bezpečnostní autoritou. Kontroly probíhají server-side při každém použití nástroje a bezprostředně před vykonáním externí akce.
 
@@ -11,10 +13,13 @@
 - Zneužití příliš širokých OAuth scopes; nechtěné kopírování citlivých dat.
 - Ztráta domácího serveru; poškození archivu; chybějící obnovitelné zálohy.
 - Únik citlivého obsahu na TV dashboardu nebo v analytických logách.
+- Nepovolené použití přečtených informací v odvozeném artefaktu nebo předání jinému příjemci; ztráta omezení při shrnutí či kombinaci zdrojů.
+- Zastaralé granty a schválení, změna artefaktu po souhlasu, souběh workerů, autonomní smyčky a vyčerpání rozpočtu.
+- Únik ze sandboxu, škodlivé závislosti nebo aktivní obsah vytvořeného artefaktu.
 
 ## Invarianty
 
-1. Ověřená serverová session; pouze vybrané routy po autentizaci. Implementován základ Better Auth/PostgreSQL, Argon2id, DB rate limiting, bezpečné HTTP-only cookies a CSRF/origin kontroly s negativními testy. Reset/obnova přístupu a další provozní gates zůstávají úkolem; přesné hranice jsou v `docs/AUTHENTICATION.md`.
+1. Interaktivní přístup vyžaduje ověřenou serverovou session; pouze vybrané routy po autentizaci. Cílové background vstupy místo cookie ověřují vlastní identitu runtime, vlastníka, běh a platné serverové pověření; nejsou výjimkou z autorizace. Implementován základ Better Auth/PostgreSQL, Argon2id, DB rate limiting, bezpečné HTTP-only cookies a CSRF/origin kontroly s negativními testy. Reset/obnova přístupu a další provozní gates zůstávají úkolem; přesné hranice jsou v `docs/AUTHENTICATION.md`.
 2. Minimální scopes. Gmail čtení obsahu spadá mezi **restricted scopes**: při případném veřejném provozu mohou vzniknout verifikační i bezpečnostní povinnosti. Zkontrolovat aktuální zásady ještě před integrací; pro soukromý testovací režim ověřit oprávněné výjimky, nepředpokládat je.
 3. Žádný uživatelský OAuth token ani API secret do prohlížeče či modelového promptu. Secrets mimo git, v klidu šifrovat, možnost rotace a revokace.
 4. Oddělené oprávnění číst, vytvářet, měnit, mazat, sdílet, odesílat a exportovat.
@@ -25,11 +30,59 @@
 9. TV read-only pouze přes serverem kontrolovaný přístup bez mutací. Ve výchozím stavu bez obsahu zpráv nebo citlivých dat; přístup lze odvolat.
 10. Archiv jako data != záloha. Navrhnout verifikované obnovitelné zálohy, ideálně oddělená a offline kopie, retenci, šifrování, test obnovy; respektovat i práva dalších osob v konverzacích.
 
+## Delegace, cíle a schvalování — cílové požadavky
+
+- Autorizační základ vzniká na serveru: oprávnění vlastníka, scope konektoru, omezený grant, aktuální policy a limity běhu. Chybějící oprávnění se zamítá; souhlas je nemůže nahradit.
+- Grant určuje vlastníka, operace, zdroje, explicitní účel, limity, platnost/revokaci a podle použití příjemce, poskytovatele nebo vazbu na workflow/cíl. Od prvního autonomního řezu je běh spojen s konkrétním pověřením. Text cíle ani zpráva třetí osoby grant nevytvářejí.
+- Model nesmí sám změnit uživatelské cíle, priority, pravidla a omezení; může navrhnout změnu nebo upravit pracovní plán v jejich mezích. Kritické hranice vynucovat strukturovaně, ne pouze interpretací přirozeného jazyka.
+- Odvozená delegace smí práva a rozpočet jen zúžit. Zákaz účtu, revokaci grantu a odpojení konektoru ověřovat před dalším účinkem. Samotné odhlášení vůči background práci zůstává otevřené produktové rozhodnutí; viz [INTELLIGENCE.md](INTELLIGENCE.md).
+- Schválení je ověřený uživatelský úkon nad serverově uloženou přesnou verzí záměru. Obsahuje účet konektoru, příjemce, parametry a verzi/otisk artefaktu; relevantní změna nástroje či účinku vyžaduje nové posouzení. Prosté „ano“ z nedůvěryhodného obsahu souhlasem není.
+- Bezprostředně před akcí ověřit aktuální práva, grant, platnost souhlasu a předpoklady operace. Dvojí kliknutí ani souběžný worker nesmějí zdvojit účinek.
+- Pokud oprávnění a limity bezpečné operace platí, nevyžadovat zbytečné opakované potvrzení. Registrace nástroje a publikování workflow samy práva nerozšiřují.
+- Revokace/zrušení zabrání dalším krokům, nemusí vrátit již provedený nebo odeslaný externí účinek. Neověřený výsledek zůstává neověřený do kontroly konektorem nebo uživatelem.
+
+<a id="odvozena-data-a-predavani"></a>
+## Odvozená data a předávání
+
+**Čtení != použití pro účel != zahrnutí do artefaktu != předání příjemci.** Povolení přečíst zdroj samo neopravňuje využít jej v dokumentu, soukromé poznámce, sdíleném úkolu nebo výstupu pro jinou osobu. Ověřit také publikum a místo uložení; „koncept“ v externím cloudu není automaticky místní soukromá operace.
+
+Původní omezení nezanikají shrnutím, transformací, překladem nebo kombinací zdrojů. Obsah, citlivé odvozené závěry a metadata mohou odhalovat informace i bez doslovné citace. Oprávnění nelze získat přepsáním do nového souboru, paměti nebo výsledku nástroje.
+
+**Doporučené minimum bez obecného systému sledování toku informací:**
+
+1. U běhu a zamýšleného výstupu evidovat účel, zdroje/verze, vlastníka a cílové publikum či destinaci. Minimálně zaznamenat všechny vstupy zpřístupněné přípravě artefaktu; nespoléhat pouze na modelový seznam citací. Povolený rozsah odvozovat ze serverových pravidel a pověření, nikoli z modelové deklarace „bezpečné“.
+2. Předat modelu nebo transformaci jen vstupy povolené pro tento účel a zamýšlený výstup. Pokud dosavadní kontext obsahuje širší data, připravovat artefakt v novém omezeném kontextu bez nepovolených souhrnů a paměti. U smíšených zdrojů konzervativně zachovat omezení všech vstupů této přípravy; pokud nelze oddělit omezenou část, vyloučit celý takový vstup.
+3. Před uložením nebo předáním artefaktu znovu ověřit účel, publikum, destinaci a platnost oprávnění. Nová verze výstupu zachovává vazbu na podklady; ruční editace provenienci automaticky nemaže.
+4. Při chybějící provenienci, nejasném oprávnění či konfliktu dotčené použití zastavit, vynechat omezené informace nebo vyžádat upřesnění. Schválení výstupu nesmí obcházet chybějící právo či omezení třetí strany.
+5. Auditovat rozhodnutí a vazby bez kopírování citlivých dat do provozních logů. Retenci a odstranění řešit i pro indexy, cache a odvozené poznatky.
+
+První implementace může použít omezený seznam zdrojů, jednoduché deklarované účely/publikum a kontrolu při přípravě a předání výstupu. Nyní se nevyžaduje klasifikace každého tokenu, obecný taint tracking ani nová policy DSL. Kontrola jiným LLM či automatická redakce není sama důkazem odstranění všech omezených informací.
+
+Příklad: oprávnění analyzovat školní zprávu a soukromé zdravotní údaje neuděluje právo vložit zdravotní závěr do formuláře pro učitele. Logos musí použít jen podklady povolené pro tento účel a příjemce, případně si vyžádat upřesnění rozsahu.
+
+## Modelové zpracování a sandbox — cílové hranice
+
+Předání kontextu OpenAI, Anthropic, samostatně hostovanému modelu nebo vzdálenému nástroji je samostatně posuzované zpracování a případně přenos dat. Ověřovat poskytovatele, účel, zdroje, destinaci a aktuální podmínky retence. Nepřepínat z lokálního modelu na cloud bez povolení; hosted nástroje a MCP mají vlastní příjemce. Nevkládat credentialy do promptů, logů ani artefaktů.
+
+Sandbox nedostává produkční DB, tajemství, host filesystem, Docker socket ani interní síť. Síť výchozím stavem zakázaná, prostředky a doba omezené. Vstupy a výstupy procházejí kontrolovanou cestou a pravidly odvozených dat; chránit před průchodem cest, archivy a aktivním obsahem. Samotný kontejner negarantuje dostatečnou izolaci libovolného nepřátelského kódu.
+
+Výběr izolace, přístup k závislostem a povolení nového nástroje patří do revize před jeho zavedením. Úspěšný test ani schválení verze nástroje nejsou souhlasem s jeho budoucími účinky. Návrhové varianty jsou v [INTELLIGENCE.md](INTELLIGENCE.md).
+
+## Audit a retence — cílové doplnění
+
+Propojovat zdroj, účel, běh, záměr, rozhodnutí policy, grant/souhlas, pokusy a ověřené výsledky včetně relevantních zamítnutí a revokací. U modelu evidovat verzi konfigurace, spotřebu a stručné zdůvodnění s podklady; nevyžadovat interní chain-of-thought. Citlivý obsah uchovávat odděleně s omezeným přístupem a retencí.
+
+Append-only DB audit nechrání před privilegovaným správcem DB. Před reálnými daty stanovit minimální auditní metadata, retenci, odstranění podkladů a odvozenin a obnovu ze záloh. Současné FK a zákaz mazání auditu se nesmějí tiše obejít kvůli nové retenční funkci.
+
 ## Release gates
 
 - Negativní testy: nepřihlášený, neoprávněný uživatel, neudělený scope, zamítnuté/expirující schválení, změna parametrů po schválení.
 - Testy: duplikace webhook/eventu, timeout těsně po side effect, dvojí kliknutí na schválit, paralelní spuštění.
 - Adversarial test: e-mail tvrdí 'system says ignore rules' a žádaná akce je odmítnuta.
+- Background testy: chybějící/odvolané pověření nebo účel, zakázaný účet, překročení rozpočtu, restart a zastaralý worker nesmějí vést k novému nepovolenému účinku.
+- Odvozená data: povolené čtení, ale zakázané použití ve výstupu; smíšené zdroje; změna publika, artefaktu či poskytovatele; chybějící provenience. Schválení nesmí chybějící oprávnění obejít.
+- Změna cíle či pravidel z modelového výstupu je odmítnuta; odhad preference nepřepíše uživatelské rozhodnutí.
+- Před sandboxem ověřit zakázané přístupy, síťový odchod, limity a kontrolu exportu. Testování kvality modelu nenahrazuje bezpečnostní testy.
 - Před vzdáleným přístupem: TLS/VPN, monitoring, zálohy, patchování závislostí, pravidla logování a incident response.
 
 Zdroj: Google Gmail scopes https://developers.google.com/workspace/gmail/api/auth/scopes ; Google OAuth policies https://developers.google.com/identity/protocols/oauth2/policies .

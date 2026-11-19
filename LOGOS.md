@@ -1,87 +1,99 @@
 # LOGOS — řídicí specifikace
 
-**Verze:** 0.5 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 15. 11. 2026
-**Účel:** jediný aktuální přehled požadované podoby a fungování Logosu. Historie změn je v Gitu. Podrobnější technický plán je v `docs/`.
+**Verze:** 0.6 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 19. 11. 2026
+**Účel:** jediný aktuální přehled požadované podoby a fungování Logosu. Popisuje cílové chování, nikoli seznam hotových funkcí. Implementovaný stav a postup jsou v [roadmapě](docs/ROADMAP.md), technická koncepce v [architektuře](docs/ARCHITECTURE.md) a [inteligentní vrstvě](docs/INTELLIGENCE.md). Historie změn je v Gitu.
 
 ## 1. Vize a zásady
 
-Logos je **osobní inteligentní vrstva nad digitálním prostředím uživatele**. Propojí povolené aplikace, zařízení a data v jednotném rozhraní. Funguje jako asistent i proaktivní systém, který nachází souvislosti a podle kontrolovaných oprávnění navrhuje či provádí akce. Dlouhodobým cílem je sofistikovaný a výrazně autonomní systém, schopný řešit vícefázové náročné úkoly s dohledatelností a kontrolou uživatele.
+Logos je **osobní inteligentní vrstva podporující digitální i osobní život uživatele** prostřednictvím povolených aplikací, zařízení a dat. Uživatel stanovuje cíle, priority, pravidla a rozsah pověření; Logos samostatně navrhuje postup, provádí povolené kroky a ověřuje výsledky.
+
+Propojuje **reaktivní práci** na přímém zadání, **proaktivní iniciativu** na základě relevantních změn a souvislostí a **dlouhodobou cílovou autonomii** s průběžným plánováním a vyhodnocováním pokroku. Může vytvářet a upravovat dílčí plány v povoleném rozsahu. Nové samostatné cíle navrhuje; aktivovat je může jen podle výslovného pověření uživatele.
 
 **Principy:**
-- Funkční malá řešení před předčasnou komplexitou a vizuálním dolaďováním.
-- Modulární architektura se stabilními rozhraními a regresními testy.
-- Uživatelská kontrola nad daty, oprávněními, rozpočty, automatizacemi a autonomií.
-- AI jako vyměnitelná služba, nikoli autorita pro přístupová pravidla či jediný držitel dat.
-- Větší autonomie = přísnější audit, srozumitelnější zdůvodnění a řízená schválení.
-- Návrh celé vize, ale podrobně navrhovat vždy nejbližší implementovanou část.
+- Funkční malé celky před předčasnou komplexitou a vizuálním dolaďováním.
+- Uživatelská kontrola nad daty, cíli, prioritami, oprávněními, rozpočty a autonomií.
+- Bez souhlasu neměnit uživatelem stanovené cíle, priority, pravidla či omezení a nerozšiřovat vlastní oprávnění. Konflikt či neefektivnost oznámit a navrhnout změnu; do rozhodnutí pokračovat jen v neproblematické práci.
+- Iniciativa ani modelový návrh nezakládají oprávnění. V platném pověření pracovat bez opakovaných potvrzení; rizikové a nejasné kroky předložit uživateli.
+- AI je vyměnitelná služba, nikoli autorita pro přístupová pravidla ani jediný držitel dat a stavu.
+- Modulární architektura, dohledatelné výsledky, řízené schvalování a ověřitelné hranice.
+- Navrhnout celou vizi, podrobně rozpracovávat a implementovat nejbližší část.
 
 ## 2. UI a používání
 
-Jedna aplikace pro **iPhone, MacBook a web**, synchronizace dat; výchozí instalovatelná webová aplikace (PWA). Tmavý monochromatický styl (černé, antracitové, šedé a bílé tóny), minimalistický a funkčně přehledný.
+Jedna aplikace pro **iPhone, MacBook a web**, synchronizace dat; výchozí instalovatelná webová aplikace (PWA). Tmavý monochromatický styl (černé, antracitové, šedé a bílé tóny), minimalistický a přehledný.
 
 Hlavní sekce:
 1. **Login:** e-mail + heslo v centrálním formuláři; jiné možnosti později.
-2. **Dashboard:** podstatné informace, události, oznámení a rychlé odkazy. Obsah widgetů konfigurovatelný; přesuny a změny rozměrů až v další fázi. Bez přeplnění.
-3. **TV / read-only režim:** samostatná celoobrazovková informační tabule pro větší monitor, serverově vynucené read-only, výchozí skrytí citlivého obsahu.
-4. **AI chat:** historie vlevo, konverzace uprostřed, zpočátku text, zdroje, historii, řízené nástroje a schvalování akcí; multimodalita postupně.
-5. **Automatizace:** oddělit aktivní/neaktivní, filtrovat a vyhledávat, zobrazovat historii, chyby, zdravotní stav, přepínání; aktivace != bezchybnost.
-6. **Builder:** zpočátku jednoduchý seznam kroků nad verzovanou grafovou definicí workflow; později drag-and-drop grafový editor podobný Make.
-7. **Soubory:** jednoduchý správce vlastních a připojených zdrojů, jasně odlišený původ a práva.
-8. **Úkoly a kalendář:** vlastní prostor, ukázání povinností a vazeb na původní zdroje.
-9. **Centrum schvalování:** samostatné přehledné žádosti a historie; u rizikové akce zobrazit důvod, plán, dopady, podklady, rizika, vratnost a přesný rozsah souhlasu.
-10. **Nastavení:** integrace, oprávnění, limity AI a provozní informace.
+2. **Dashboard:** podstatné informace, události, oznámení a odkazy. Přehled cílů a autonomní práce: proč začala, stav, výsledky, náklady a možnost pozastavení. Obsah widgetů konfigurovatelný; přesuny a změny rozměrů později.
+3. **TV / read-only režim:** samostatná celoobrazovková tabule, serverově vynucené read-only, výchozí skrytí citlivého obsahu.
+4. **AI chat:** historie vlevo, konverzace uprostřed, text, zdroje, řízené nástroje a schvalování; multimodalita postupně.
+5. **Automatizace:** aktivní/neaktivní, filtrování, vyhledávání, historie, chyby, zdravotní stav a přepínání; aktivace != bezchybnost.
+6. **Builder:** zpočátku seznam kroků nad verzovanou grafovou definicí; později drag-and-drop grafový editor podobný Make.
+7. **Soubory:** vlastní a připojené zdroje, jasně odlišený původ, práva a odvozené artefakty.
+8. **Úkoly a kalendář:** povinnosti a vazby na původní zdroje.
+9. **Centrum schvalování:** žádosti a historie; důvod, plán, podklady, dopady, rizika, vratnost, konkrétní obsah, příjemce a přesný rozsah souhlasu.
+10. **Nastavení:** integrace, oprávnění, pověření, limity, provozní informace, povolení zpracovávat data modely a odvolání autonomie.
 
-Jednotná postranní navigace na desktopu; mobilní varianty přizpůsobit podle velikosti obrazovky. UI smí být postupně přepracované bez změny bezpečnostních hranic a podstaty datového modelu.
+Jednotná postranní navigace na desktopu; mobilní varianty podle velikosti obrazovky. UI lze přepracovat bez změny bezpečnostních hranic a podstaty datového modelu. Správa cílů se může rozvíjet postupně bez předepisování nové obrazovky v prvním řezu.
 
 ## 3. Funkcionality
 
 - **F01 — Jednotné rozhraní:** dashboard, chat, úkoly, automatizace, schvalování, soubory.
 - **F02 — Integrace:** e-mail, kalendář, cloudové dokumenty, další služby a zařízení; rozsah stanovuje uživatel.
-- **F03 — AI asistent:** vyhledává a propojuje informace z povolených zdrojů, vysvětluje a vytváří návrhy a řízené příkazy v přirozeném jazyce.
-- **F04 — Proaktivní analýza:** podle povolení vyhodnocuje e-maily, dokumenty, obrázky a události a odvozuje termíny, vztahy a akce.
-- **F05 — Automatizace:** spouštěče, kroky, podmínky, akce; cílově vizuální a jazykové vytváření. Běží bez otevřené aplikace. Verze a audit běhů.
-- **F06 — Kontrolovaná autonomie:** rozlišovat přímý autorizovaný příkaz uživatele, návrh AI a automatizaci. Ruční vytvoření vlastního soukromého místního úkolu bez dalších účinků nevyžaduje druhé potvrzení. Bezpečné akce mohou běžet automaticky v rozsahu platného pověření; rizikové/nejasné vyžadují konkrétní schválení. Backend ověřuje oprávnění, pověření k provedení a riziko konkrétní operace. Původ obsahu a autorizační základ se evidují odděleně; model ani klient je nemohou autoritativně určit.
-- **F07 — Osobní znalostní vrstva:** metadata, indexy, odkazy na originály, historie a vztahy; nesmí se zaměňovat s původními daty.
+- **F03 — AI asistent:** v přirozeném jazyce přijímá zadání, vysvětluje, vyhledává a propojuje informace z povolených zdrojů, plánuje více kroků, používá řízené nástroje a ověřuje výsledky. Nejasnosti přizná a vyžádá upřesnění.
+- **F04 — Autonomní iniciativa:** rozpoznává relevantní události, povinnosti, problémy a příležitosti, i bez jednotlivého přímého příkazu. Práci zahajuje jen pro explicitní účel v rozsahu uživatelského pověření; respektuje priority, rozpočty a pozornost uživatele.
+- **F05 — Automatizace:** ruční i agentní tvorba spouštěčů, kroků, podmínek a akcí; cílově vizuálně i přirozeným jazykem. Běží bez otevřené aplikace, používají verzované definice a audit. Editace nemění běžící verzi; vytvoření či aktivace workflow samo nepřiděluje oprávnění.
+- **F06 — Kontrolovaná autonomie:** rozlišovat přímý autorizovaný příkaz, návrh AI a automatizaci. Ruční vytvoření vlastního soukromého místního úkolu bez dalších účinků nevyžaduje druhé potvrzení. Povolené bezpečné akce mohou běžet v platném odvolatelném pověření; rizikové/nejasné vyžadují konkrétní schválení. Backend ověřuje oprávnění, pověření a riziko. Původ obsahu a autorizační základ se evidují odděleně a neurčuje je model ani klient. Uživatel může další práci zastavit; již provedené účinky nemusejí být vratné.
+- **F07 — Osobní znalostní vrstva:** metadata, indexy, odkazy, historie a vztahy oddělené od originálů. Rozlišovat doložená fakta, modelové hypotézy a uživatelská rozhodnutí; evidovat původ, aktuálnost a omezení použití.
 - **F08 — Osobní cloud:** na domácím serveru, správa souborů, časem synchronizace a sdílení.
 - **F09 — Více zařízení:** přístup a synchronizace na iPhone, Mac a web.
-- **F10 — Digitální archiv (dlouhodobě):** do vlastní infrastruktury importovat dostupné původní digitální exporty a historii (dokumenty, e-maily, konverzace a další data), strukturovat a uchovat jejich provenienci. **Není prioritou MVP.** Respektovat soukromí a práva dalších osob, platformní omezení; jedna kopie v archivu není záloha.
+- **F10 — Digitální archiv (dlouhodobě):** import dostupných původních exportů a historie do vlastní infrastruktury se zachováním provenience. **Není prioritou MVP.** Respektovat soukromí a práva dalších osob i platformní omezení; archiv není záloha.
+- **F11 — Dlouhodobé cíle:** uchovávat uživatelské cíle, priority, omezení a podmínky úspěchu. Samostatně vytvářet dílčí plány, sledovat pokrok, reagovat na překážky a obnovovat práci po přerušení. Změna plánu nesmí změnit uživatelské zadání ani pověření.
+- **F12 — Izolovaná tvorba a rozšiřování:** v sandboxu připravovat artefakty a vytvářet či testovat nástroje. Přenos výsledků mimo sandbox a trvalé zpřístupnění nástroje podléhají kontrole; sandbox neuděluje produkční oprávnění a nezaručuje správnost výsledku.
 
 ## 4. Architektura a modularita
 
-Hlavní logické moduly: UI, Core API/Auth, AI Orchestrator, Automation Engine, Policy & Approval, Integration Manager, Data & Storage, Audit & Notifications, Tasks/Calendar. Externí konektory za adaptéry. UI nesmí implementovat privilegované operace; AI neobchází Policy. Doménová logika je izolovaná od modelových poskytovatelů a grafického builderu.
+Logické odpovědnosti: UI, Identity/Auth, agentní runtime a iniciativa, cíle a kontext, Automation Engine, Policy & Approval, integrace, Data & Storage, Audit & Notifications a Tasks/Calendar. Jde o odpovědnosti, nikoli požadavek na samostatné služby. Chat, autonomní běhy i workflow používají společné řízené nástroje a aplikační služby. AI neobchází Policy; doména je nezávislá na poskytovateli modelu a builderu.
 
-**Pracovní technický směr, nikoli nezměnitelné rozhodnutí:** React / Next.js (PWA); TypeScript / Node.js modulární monolit; PostgreSQL; soubory na vlastním serveru; OpenAI API přes vyměnitelnou službu; Gmail a Google Calendar oficiálním OAuth; Linux + Docker Compose; bezpečný přístup přes VPN; samostatný worker při zavedení dlouhotrvajících úloh. Podrobnosti v `docs/ARCHITECTURE.md` a ADR.
+Cílově Logos podporuje OpenAI, Anthropic a postupně lokální či samostatně hostované modely; schopnosti se mohou lišit. Autoritativní stav cílů, pověření a běhů zůstává v Logosu. Uživatel určuje, která data smí zpracovávat který poskytovatel.
 
-Každý modul má explicitní odpovědnost, veřejný kontrakt a testy. Významné změny vyžadují regresní/integrace ověření a podle potřeby datové migrace. Nezávislost není absolutní, ale kontrolované závislosti mají minimalizovat dopad změn.
+**Pracovní technický směr:** React / Next.js (PWA), TypeScript / Node.js modulární monolit, PostgreSQL, soubory na vlastním serveru, OpenAI jako první modelový adapter, Gmail a Google Calendar oficiálním OAuth, Linux + Docker Compose, bezpečný přístup přes VPN a worker pro dlouhotrvající úlohy. Konkrétní volby a jejich stav určují [ADR](docs/DECISIONS.md).
+
+Nové moduly a závislosti přidávat pro doloženou potřebu; veřejné kontrakty a relevantní testy mají omezit dopad změn. Podrobnosti patří do technické dokumentace.
 
 ## 5. Bezpečnost a data
 
-- **S01:** Nejmenší oprávnění pro integrace a jednoznačný rozsah analýzy osobních dat.
-- **S02:** Každá chráněná operace vyžaduje serverovou autorizaci. Samostatné schválení závisí na riziku, původu vyvolání a platném pověření; nenahrazuje chybějící oprávnění ani scope. Rizikové akce čekají na konkrétní souhlas svázaný s přesnými parametry.
-- **S03:** Importované e-maily, stránky a dokumenty jsou nedůvěryhodný obsah, nemohou přepsat pravidla.
-- **S04:** Audit zdroje, záměru, rozhodnutí, provedení a výsledku; idempotence externích akcí.
-- **S05:** Ochrana tajemství a OAuth tokenů, obnovitelné zálohy; do AI API jen nezbytný kontext.
-- **S06:** Evidovat spotřebu a nastavit uživatelské limity AI.
-- **S07:** Schválení komplexních akcí ukáže co/proč, důsledky, rizika, vratnost a rozsah pravomoci; změna záměru vyžaduje nové posouzení.
-- **S08:** Archiv původních dat je odvozené znalostní vrstvě nadřazen v otázkách původu; TV režim nesmí odhalovat citlivá data.
+- **S01:** Nejmenší oprávnění a jednoznačný rozsah analýzy osobních dat. Oprávnění číst informaci samo neopravňuje použít ji v odvozeném artefaktu ani předat jinému příjemci; kontrolovat účel, použité zdroje a cílové publikum.
+- **S02:** Každá chráněná operace vyžaduje serverovou autorizaci. Interaktivní příkaz ověřuje session; autonomní běh vlastní identitu a platné uživatelské pověření. Schválení nenahrazuje chybějící oprávnění či scope. Rizikové akce čekají na souhlas přesné verze záměru.
+- **S03:** Importované zprávy, dokumenty, weby a výsledky nástrojů jsou nedůvěryhodná data; nemohou přepsat pravidla ani přidělit oprávnění.
+- **S04:** Audit zdroje, účelu, záměru, autorizačního rozhodnutí, provedení a výsledku; idempotence a bezpečné řešení neověřených výsledků.
+- **S05:** Ochrana tajemství a OAuth tokenů, obnovitelné zálohy. Do modelu jen nezbytný kontext povolený pro daný účel a poskytovatele. Zpracování externím modelem je přenos dat; zákaz odeslání zprávy jej nenahrazuje.
+- **S06:** Uživatelské limity nákladů, času, počtu kroků, souběhu a oznámení; možnost pozastavit nebo odvolat autonomii.
+- **S07:** Schválení ukáže konkrétní obsah a dopady včetně artefaktů a příjemců. Změna záměru vyžaduje nové posouzení; platné oprávnění a souhlas ověřit znovu před provedením.
+- **S08:** Originály a odvozené poznatky mají dohledatelný vztah; shrnutí ani transformace neruší omezení použití zdrojů. TV režim nesmí odhalovat citlivá data.
+- **S09:** Generovaný kód běží izolovaně bez produkčních přístupů; jeho výstup ani úspěšný test nezakládají oprávnění k nasazení nebo sdílení.
+
+Konkrétní bezpečnostní pravidla včetně odvozených dat jsou v [SECURITY.md](docs/SECURITY.md).
 
 ## 6. Etapy
 
-1. **MVP 0.1:** skutečné přihlášení, UI, textový AI chat, Gmail, Calendar, úkoly, schvalování, audit, jedna kompletní automatizace „e-mail → analýza → úkol → kalendář“.
-2. **0.2:** obecně konfigurovatelné lineární automatizace, oznámení a základní úpravy widgetů.
-3. **0.3:** Google Drive, dokumenty a obrazové vstupy, indexace a kontextové hledání.
-4. **Další:** osobní cloud, digitální archiv, grafový builder, vyšší autonomie, pokročilá multimodalita a případný lokální agent.
+1. **První autonomní řez v rámci MVP:** syntetická událost → vyhodnocení modelem → přesný návrh místního úkolu → policy, schválení nebo omezený grant → zápis a audit. Od počátku explicitní účel, vazba na uživatelské pověření, trvalý stav a bezpečná obnova. Rozdělit do menších ověřitelných PR; dokončení jednotlivého PR neznamená dokončení celku.
+2. **Dokončení MVP 0.1:** skutečné přihlášení, UI, textový AI chat, Gmail, Calendar, úkoly, schvalování, audit a úplná vertikála „e-mail → analýza → úkol → kalendář“. Brzy ověřit přenositelnost druhým modelovým adapterem.
+3. **Další rozvoj:** plnohodnotná správa dlouhodobých cílů, konfigurovatelné lineární automatizace, oznámení; Google Drive, dokumenty, obrazové vstupy a kontextové hledání.
+4. **Později:** sandbox pro generovaný kód a nové nástroje, osobní cloud, digitální archiv, grafový builder, pokročilá multimodalita a další lokální schopnosti.
 
-**MVP musí** bezpečně zpracovat testovací e-mail, správně zachytit nebo vyžádat upřesnění termínu, nevytvořit duplicity, respektovat schválení a ukázat audit na mobilu i MacBooku. Součástí ověření jsou chyby API, nejednoznačná data a škodlivé instrukce v e-mailu.
+První řez nevyžaduje plný systém dlouhodobých cílů. **MVP musí** bezpečně zpracovat testovací e-mail, zachytit nebo vyjasnit termín, nevytvořit duplicity, respektovat pověření/schválení a ukázat audit na mobilu i MacBooku. Ověřit chyby API, restart, revokaci, nejednoznačnost, škodlivé instrukce i nepovolené použití odvozených dat. Podrobné etapy a podmínky před reálnými daty jsou v [ROADMAP.md](docs/ROADMAP.md).
 
 ## 7. Spolupráce a změny
 
-Diskuse → výslovné schválení → aktualizace tohoto dokumentu. Git uchovává historii. Vývoj probíhá v malých dokončených krocích s testy, což je prioritou před rozšiřováním návrhu UI. Při navázání na jiný chat je primárním kontextem `LOGOS.md` a kód, nikoli pouze paměť konverzace.
+Diskuse → výslovné schválení → aktualizace specifikace. Schválení dokumentace není pověřením k implementaci dalších funkcí ani k nasazení. Git uchovává historii. Vývoj probíhá v malých dokončených krocích s testy. Při navázání na jiný chat je primárním kontextem tato specifikace, technická dokumentace a kód.
 
-## 8. Otevřené otázky (neblokují kostru projektu)
+## 8. Otevřené otázky
 
-- Hardware domácího serveru, prostor a ověřená strategie záloh.
-- Rozsah importovaných dat a jejich retence / možnosti odstranění.
-- Konečná autentizační knihovna, ORM, provozní infrastruktura a detaily deploymentu.
-- OAuth rozsahy, testovací Google Cloud projekt a případné požadavky verifikace.
-- Výběr fronty/workeru po prvním skutečném use case.
+- Hardware, provoz sandboxu, prostor a ověřená strategie záloh.
+- Retence a odstranění originálů, odvozených dat, artefaktů a auditu.
+- Výchozí rozsah autonomních grantů a přesné chování odhlášení vůči běhům.
+- Povolené účely, zdroje, příjemci a poskytovatelé zpracování dat.
+- Konečná auth knihovna, ORM a provozní infrastruktura; současné volby bez důvodu neměnit.
+- OAuth scopes, testovací projekt a požadavky verifikace.
+- Ověření doporučené fronty/workeru a konkrétní izolace před jejich zavedením.
