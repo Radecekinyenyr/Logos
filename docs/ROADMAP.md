@@ -4,7 +4,7 @@
 
 ## Doložený implementovaný stav
 
-Stav odpovídá `main` na `a61a4d530d45fa9077c825c0493f04aa150cbcd9` z 15. 11. 2026. Tato dokumentační aktualizace nemění kód ani migrace a nepřináší nové výsledky aplikačních testů.
+PR 1A navazuje na specifikaci v0.6 z `144945e`.
 
 - [x] Git repozitář, verzovaná specifikace, pravidla vývoje a ADR.
 - [x] Doménový modul: kontrakty, lineární validátor workflow, prototyp klasifikace a konkrétní pravidlo přímého vytvoření úkolu.
@@ -12,7 +12,8 @@ Stav odpovídá `main` na `a61a4d530d45fa9077c825c0493f04aa150cbcd9` z 15. 11. 2
 - [x] Better Auth/PostgreSQL: účty, databázové sessions, chráněné vstupy a verzované migrace.
 - [x] Přímé vytvoření a seznam vlastních místních úkolů, idempotence a audit v jedné transakci.
 - [x] Testovací a CI infrastruktura; historicky doložené výsledky v [AUTHENTICATION.md](AUTHENTICATION.md) a [TASKS.md](TASKS.md).
-- [ ] Obecný audit, Policy/Approval, granty, agentní runtime a worker.
+- [x] PR 1A: doménová kontrola delegovaného návrhu z jedné verze syntetické školní zprávy, včetně pravidel použití zdroje a testovací fake implementace. [Kontrakt návrhu](TASKS.md).
+- [ ] Obecný audit, perzistence grantů a schválení, agentní runtime a worker.
 - [ ] AI chat a modelové adaptéry, OAuth konektory a skutečné automatizace.
 - [ ] Editace/dokončování/mazání úkolů, kalendář a dlouhodobé cíle.
 - [ ] Provozní obnova přístupu, retence a dokončení gates před reálnými daty.
@@ -39,7 +40,7 @@ V celku musí existovat trvalý stav, obnova, omezený worker, řízený modelov
 | 1D — trvalý běh | Fronta, worker, čekání/obnova, vlastnictví práce, stabilní klíče, limity a zrušení; nejprve s fake modelem | Restart před/po účinku, ztracená odpověď, duplicita události, zastaralý worker, zrušení a vyčerpání limitu |
 | 1E — model a celý scénář | OpenAI adapter, výběr iniciativy pro syntetické události, propojení přehledu běhu a schvalování | Událost bez jednotlivého příkazu vede k oprávněnému výsledku nebo nečinnosti/upřesnění; bezpečnostní i obsahové scénáře |
 
-Tabulka je návrh rozdělení, nikoli povinnost pěti přesně takto velkých PR. Před implementací lze části dále rozdělit při zachování závislostí a celkové akceptace. Trvalé schvalování předchází zápisu čekajícímu na souhlas; skutečné background účinky nesmějí předběhnout obnovu a limity. Nové migrace jsou budoucí implementační práce, nikoli součást tohoto dokumentačního PR.
+Tabulka je návrh rozdělení, nikoli povinnost pěti přesně takto velkých PR. Před implementací lze části dále rozdělit při zachování závislostí a celkové akceptace. Trvalé schvalování předchází zápisu čekajícímu na souhlas; skutečné background účinky nesmějí předběhnout obnovu a limity. Nové migrace jsou součástí navazujících etap.
 
 ### Akceptace celku
 

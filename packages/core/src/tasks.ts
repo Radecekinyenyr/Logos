@@ -19,19 +19,25 @@ export class TaskError extends Error {
   }
 }
 
-/** JSON at a trust boundary is unknown, regardless of its compile-time type. */
-export function parseCreateTaskInput(value: unknown): NormalizedTaskInput {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TaskError('invalid_input');
-  const input = value as Record<string, unknown>;
-  if (Object.keys(input).some(key => !['title', 'dueDate', 'idempotencyKey'].includes(key))) {
+/** Exact JSON fields at both the direct-command and proposal boundaries. */
+function taskFields(value: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      !Object.hasOwn(value, 'title') || Object.keys(value).some(key => !allowed.includes(key))) {
     throw new TaskError('invalid_input');
   }
+  return value as Record<string, unknown>;
+}
+
+export type TaskDraft = Pick<NormalizedTaskInput, 'title' | 'dueDate'>;
+
+function normalizeTaskDraft(input: Record<string, unknown>): TaskDraft {
   if (typeof input.title !== 'string') throw new TaskError('invalid_input');
   const title = input.title.trim();
-  if (!title || title.length > 200 || /[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(title)) {
+  if (!title || title.length > 200 || /[\u0000-\u001f\u007f\uD800-\uDFFF\p{Bidi_Control}]/u.test(title)) {
     throw new TaskError('invalid_input');
   }
-  const dueDate = input.dueDate === undefined || input.dueDate === '' ? null : input.dueDate;
+  const suppliedDate = Object.hasOwn(input, 'dueDate') ? input.dueDate : undefined;
+  const dueDate = suppliedDate === undefined || suppliedDate === '' ? null : suppliedDate;
   if (dueDate !== null) {
     if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new TaskError('invalid_input');
     const [year = 0, month = 0, day = 0] = dueDate.split('-').map(Number);
@@ -41,11 +47,21 @@ export function parseCreateTaskInput(value: unknown): NormalizedTaskInput {
       throw new TaskError('invalid_input');
     }
   }
-  if (typeof input.idempotencyKey !== 'string' ||
+  return { title, dueDate };
+}
+
+export function parseTaskDraft(value: unknown): TaskDraft {
+  return normalizeTaskDraft(taskFields(value, ['title', 'dueDate']));
+}
+
+export function parseCreateTaskInput(value: unknown): NormalizedTaskInput {
+  const input = taskFields(value, ['title', 'dueDate', 'idempotencyKey']);
+  const draft = normalizeTaskDraft(input);
+  if (!Object.hasOwn(input, 'idempotencyKey') || typeof input.idempotencyKey !== 'string' ||
       !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(input.idempotencyKey)) {
     throw new TaskError('invalid_input');
   }
-  return { title, dueDate, idempotencyKey: input.idempotencyKey.toLowerCase() };
+  return { ...draft, idempotencyKey: input.idempotencyKey.toLowerCase() };
 }
 
 /** Facts must come from a trusted application service, never from a model/client. */

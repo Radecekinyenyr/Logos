@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { parseCreateTaskInput, canDirectlyCreateOwnTask, TaskError } from '../dist/index.js';
+import { parseCreateTaskInput, parseTaskDraft, canDirectlyCreateOwnTask, TaskError } from '../dist/index.js';
 
 const input = () => ({ title: '  Vlastní úkol 🔒  ', idempotencyKey: randomUUID() });
 test('task inputs normalize whitespace, absent dates and UUID case', () => {
@@ -37,5 +37,29 @@ test('direct creation requires own resource, permission and a trusted direct inv
   for (const changed of [{ actorId: '' }, { ownerId: 'other' }, { canCreateTasks: false },
     { canCreateTasks: 'true' }, { invocation: 'assistant' }, { invocation: 'automation' }, { invocation: 'unknown' }]) {
     assert.equal(canDirectlyCreateOwnTask({ ...context, ...changed }), false);
+  }
+});
+
+test('task parsers read only own date and command key properties', () => {
+  const inherited = {
+    get dueDate() { throw new Error('inherited date was read'); },
+    get idempotencyKey() { throw new Error('inherited key was read'); },
+  };
+  const draft = Object.assign(Object.create(inherited), { title: 'Atlas' });
+  assert.equal(parseTaskDraft(draft).dueDate, null);
+  assert.throws(() => parseCreateTaskInput(draft), error => error instanceof TaskError && error.code === 'invalid_input');
+  Object.defineProperty(draft, 'idempotencyKey', { value: randomUUID(), enumerable: true });
+  assert.equal(parseCreateTaskInput(draft).dueDate, null);
+});
+
+test('both paths reject explicit bidi controls while preserving ordinary multilingual titles', () => {
+  for (const title of ['Přinést žlutý atlas 🗺️', 'موعد المدرسة', 'שיעור מחר']) {
+    assert.equal(parseTaskDraft({ title }).title, title);
+    assert.equal(parseCreateTaskInput({ ...input(), title }).title, title);
+  }
+  for (const control of '\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069') {
+    const title = 'Atlas' + control + '123';
+    assert.throws(() => parseTaskDraft({ title }), TaskError);
+    assert.throws(() => parseCreateTaskInput({ ...input(), title }), TaskError);
   }
 });
