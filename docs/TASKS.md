@@ -34,7 +34,17 @@ Návrat na starší checkout se provádí obnovou předmigrační zálohy do odd
 
 V syntetické vývojové fázi není automatická retence ani mazání úkolů/auditu. Pro skutečná data je nutné předem stanovit retenci, proces odstranění dat, obnovu přístupu a záloh a ostatní provozní gates. Omezení UI na 100 položek není retenční politika. Zákaz mazání účtu s úkoly platí i pro auth API; pro obnovu přístupu se nesmí spoléhat na smazání původního účtu.
 
-## Budoucí autonomní vstup — návrh, ne implementace
+## PR 1A — návrh soukromého místního úkolu
+
+Doména vyhodnocuje jediný účel `prepare_school_task_draft`. `SchoolTaskDraftIntent` zpřesňuje existující `ActionIntent` o vlastníka, účel, ID grantu, zdroj s verzí, publikum a normalizované parametry. Aplikace určuje operaci `draft`, schopnost `tasks.draft`, cíl `local.tasks` a publikum vlastníka. Výsledek `allow` platí pouze pro tento návrh v paměti. Případná budoucí žádost o schválení (`ActionRequest`) musí odkazovat na přesnou verzi záměru.
+
+- Aplikace dodává identitu záměru, vlastníka, účel, vazbu na konkrétní grant, aktuální čas a metadata všech vstupů přípravy. Testovací prostředí tuto důvěryhodnou stranu nahrazuje lokální fixture. Obsah zprávy ani modelové citace seznam vstupů neurčují.
+- Před místní přípravou ověří `checkSchoolTaskDraftScope` shodu vlastníka, účelu a rozsahu aktivního neexpirovaného grantu. Povolí právě jednu konkrétní verzi syntetické školní zprávy. Zdroj musí dovolit jak čtení, tak odvození soukromého školního návrhu pro vlastníka. Další vstup, neznámá verze či chybějící právo přípravu zastaví.
+- `evaluateSchoolTaskDraft` zopakuje tutéž kontrolu nad všemi skutečně zpřístupněnými vstupy a jejich aktuálními právy. Modelový JSON může dodat pouze název a volitelný termín podle stejných pravidel jako přímý formulář. Výsledný záměr nese základ `delegated_grant`. Zamítnutí vrací pevný důvod bez obsahu zprávy či návrhu.
+
+Pravidlo je čistá funkce bez přístupu k úložišti, modelu nebo síti. Ověření původu aplikačního kontextu přísluší budoucímu serverovému vstupu. Přenos dat poskytovateli modelu, sdílení a zápis úkolu vyžadují vlastní oprávnění.
+
+## Budoucí autonomní zápis
 
 První autonomní řez navazuje na zdejší validaci, idempotenci a atomický audit, ale nesmí používat přímou cestu k vydávání agentní iniciativy za uživatelský příkaz. Vyžaduje explicitní účel a vazbu na platné uživatelské pověření, i bez plného systému dlouhodobých cílů.
 
