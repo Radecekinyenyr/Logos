@@ -33,10 +33,11 @@ export type TaskDraft = Pick<NormalizedTaskInput, 'title' | 'dueDate'>;
 function normalizeTaskDraft(input: Record<string, unknown>): TaskDraft {
   if (typeof input.title !== 'string') throw new TaskError('invalid_input');
   const title = input.title.trim();
-  if (!title || title.length > 200 || /[\u0000-\u001f\u007f\uD800-\uDFFF]/u.test(title)) {
+  if (!title || title.length > 200 || /[\u0000-\u001f\u007f\uD800-\uDFFF\p{Bidi_Control}]/u.test(title)) {
     throw new TaskError('invalid_input');
   }
-  const dueDate = input.dueDate === undefined || input.dueDate === '' ? null : input.dueDate;
+  const suppliedDate = Object.hasOwn(input, 'dueDate') ? input.dueDate : undefined;
+  const dueDate = suppliedDate === undefined || suppliedDate === '' ? null : suppliedDate;
   if (dueDate !== null) {
     if (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new TaskError('invalid_input');
     const [year = 0, month = 0, day = 0] = dueDate.split('-').map(Number);
@@ -56,7 +57,7 @@ export function parseTaskDraft(value: unknown): TaskDraft {
 export function parseCreateTaskInput(value: unknown): NormalizedTaskInput {
   const input = taskFields(value, ['title', 'dueDate', 'idempotencyKey']);
   const draft = normalizeTaskDraft(input);
-  if (typeof input.idempotencyKey !== 'string' ||
+  if (!Object.hasOwn(input, 'idempotencyKey') || typeof input.idempotencyKey !== 'string' ||
       !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(input.idempotencyKey)) {
     throw new TaskError('invalid_input');
   }

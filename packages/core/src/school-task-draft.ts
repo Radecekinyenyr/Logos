@@ -84,21 +84,57 @@ export function checkSchoolTaskDraftScope(
   return { result: 'allow', source: { ref: source.ref, version: source.version } };
 }
 
-export function evaluateSchoolTaskDraft(
-  context: SchoolTaskContext, nowMs: number, proposal: unknown,
-): Denied | { result: 'allow'; intent: SchoolTaskDraftIntent } {
-  const scope = checkSchoolTaskDraftScope(context, nowMs);
-  if (scope.result === 'deny') return scope;
+export type SchoolTaskPreparation = Readonly<Pick<SchoolTaskContext, 'intentId' | 'ownerId' | 'grantId' | 'purpose'>> & {
+  readonly source: Readonly<SourceVersion>;
+};
+
+/** Trusted application dependencies. Only the value returned by prepare is model JSON. */
+export type SchoolTaskDraftApplication = {
+  // Load current grant, source permissions and the complete input manifest on EVERY call.
+  // Return null when current facts cannot be established. Never use cached preflight facts.
+  readCurrentContext(intentId: string): Promise<SchoolTaskContext | null>;
+  nowMs(): number;
+  // Use only this exact source version in an isolated local context. Resolve this call's
+  // promise with its own response, using application routing independent of model fields.
+  prepare(binding: SchoolTaskPreparation): Promise<unknown>;
+};
+
+export async function evaluateSchoolTaskDraft(
+  intentId: string, application: SchoolTaskDraftApplication,
+): Promise<Denied | { result: 'allow'; intent: SchoolTaskDraftIntent }> {
+  if (!hasId(intentId)) return deny('missing_identity_or_purpose');
   try {
-    const parameters = parseTaskDraft(proposal);
+    const initial = await application.readCurrentContext(intentId);
+    if (!initial || initial.intentId !== intentId) return deny('unknown_preparation');
+    const scope = checkSchoolTaskDraftScope(initial, application.nowMs());
+    if (scope.result === 'deny') return scope;
+
+    // Copy before dispatch: a reader may return mutable objects shared with its store.
+    const binding = Object.freeze({
+      intentId, ownerId: initial.ownerId, grantId: initial.grantId, purpose: initial.purpose,
+      source: Object.freeze(scope.source),
+    });
+    const parameters = parseTaskDraft(await application.prepare(binding));
+
+    const current = await application.readCurrentContext(intentId);
+    if (!current || current.intentId !== intentId || current.ownerId !== binding.ownerId ||
+        current.grantId !== binding.grantId || current.purpose !== binding.purpose) {
+      return deny('preparation_mismatch');
+    }
+    const finalScope = checkSchoolTaskDraftScope(current, application.nowMs());
+    if (finalScope.result === 'deny') return finalScope;
+    if (finalScope.source.ref !== binding.source.ref || finalScope.source.version !== binding.source.version) {
+      return deny('preparation_mismatch');
+    }
+
     return { result: 'allow', intent: {
-      id: context.intentId, ownerId: context.ownerId, initiatedBy: 'assistant',
+      id: intentId, ownerId: binding.ownerId, initiatedBy: 'assistant',
       capability: 'tasks.draft', operation: 'draft', resourceRef: 'local.tasks', audience: 'owner',
-      purpose: context.purpose, authorizationBasis: 'delegated_grant', grantId: context.grantId,
-      source: scope.source, parameters,
+      purpose: binding.purpose, authorizationBasis: 'delegated_grant', grantId: binding.grantId,
+      source: binding.source, parameters,
     } };
   } catch (error) {
     if (error instanceof TaskError && error.code === 'invalid_input') return deny('invalid_proposal');
-    throw error;
+    return deny('preparation_unavailable');
   }
 }

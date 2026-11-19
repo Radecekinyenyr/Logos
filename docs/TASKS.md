@@ -7,9 +7,9 @@ Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářní
 ## Rozhraní a důvěra
 
 - `CreateTaskInput`: `title`, volitelné `dueDate`, `idempotencyKey`. Neznámá pole se odmítají, včetně `ownerId`, `actorId`, `initiatedBy`, `approved`, `risk` a `capability`.
-- Název se ořízne; délka 1–200 UTF-16 jednotek odpovídá browserovému `maxlength`. Řídicí znaky a neplatné samostatné surrogate znaky se odmítají. HTML a instrukce v textu zůstávají daty; UI je vykresluje jako escapovaný text.
-- Termín je skutečně platné gregoriánské datum `YYYY-MM-DD` v letech 0001–9999. Prázdný/neuvedený termín je `null`. Nejde o okamžik, neprobíhá časová konverze ani odhad termínu.
-- Klíč je UUID v4; normalizuje se na malá písmena. Stejný vlastník, klíč a normalizované parametry vrátí původní úkol. Změna parametrů se stejným klíčem je konflikt. Nový klíč představuje nový příkaz i při stejném názvu.
+- Název se ořízne; délka 1–200 UTF-16 jednotek odpovídá browserovému `maxlength`. Validace odmítá řídicí znaky ASCII, samostatné surrogate znaky a explicitní směrové znaky Unicode s vlastností `Bidi_Control`. Česká diakritika i běžné písmo psané zprava doleva jsou povoleny. HTML a instrukce v textu zůstávají daty; UI je vykresluje jako escapovaný text.
+- Termín je skutečně platné gregoriánské datum `YYYY-MM-DD` v letech 0001–9999. Čte se pouze vlastní vlastnost `dueDate`. Prázdný nebo neuvedený termín je `null`. Nejde o okamžik, neprobíhá časová konverze ani odhad termínu.
+- Přímý příkaz vyžaduje vlastní vlastnost `idempotencyKey` s UUID v4. Klíč se normalizuje na malá písmena. Stejný vlastník, klíč a normalizované parametry vrátí původní úkol. Změna parametrů se stejným klíčem je konflikt. Nový klíč představuje nový příkaz i při stejném názvu.
 - `createTask(headers, input)`, `listTasks(headers)` a `listTaskAudit(headers)` vždy ověří čerstvou databázovou session přes operátorský guard. Admin role v této iteraci dovoluje pouze vlastní místní úkoly, nikoli přístup k úkolům jiného admina. Mutace navíc vyžaduje přesný `Origin` z validované `BETTER_AUTH_URL`; chybějící a `null` origin se odmítají.
 - Server Action → aplikační služba → čistá validace/pravidlo v `packages/core` → PostgreSQL adapter. Infrastruktura a auth zůstávají mimo core. Runtime composition má `server-only`; injektovatelné factory odpovídají vzoru auth testů a nejsou veřejnými endpointy.
 - Vlastník, příkaz `tasks.create`, autorizační základ `direct_user_command` i korelační ID vznikají na serveru. Aplikační služba je vstupem pro přímé příkazy; AI a worker musí mít později vlastní vstup s ověřeným pověřením. Typ kontextu ani tvrzení modelu nejsou bezpečnostním důkazem.
@@ -40,9 +40,10 @@ Doména vyhodnocuje jediný účel `prepare_school_task_draft`. `SchoolTaskDraft
 
 - Aplikace dodává identitu záměru, vlastníka, účel, vazbu na konkrétní grant, aktuální čas a metadata všech vstupů přípravy. Testovací prostředí tuto důvěryhodnou stranu nahrazuje lokální fixture. Obsah zprávy ani modelové citace seznam vstupů neurčují.
 - Před místní přípravou ověří `checkSchoolTaskDraftScope` shodu vlastníka, účelu a rozsahu aktivního neexpirovaného grantu. Povolí právě jednu konkrétní verzi syntetické školní zprávy. Zdroj musí dovolit jak čtení, tak odvození soukromého školního návrhu pro vlastníka. Další vstup, neznámá verze či chybějící právo přípravu zastaví.
-- `evaluateSchoolTaskDraft` zopakuje tutéž kontrolu nad všemi skutečně zpřístupněnými vstupy a jejich aktuálními právy. Modelový JSON může dodat pouze název a volitelný termín podle stejných pravidel jako přímý formulář. Výsledný záměr nese základ `delegated_grant`. Zamítnutí vrací pevný důvod bez obsahu zprávy či návrhu.
+- `evaluateSchoolTaskDraft(intentId, application)` načte aplikační fakta, ověří rozsah a pořídí neměnnou kopii identity záměru, vlastníka, účelu, grantu a verze zdroje. S touto vazbou zavolá důvěryhodnou místní přípravu `prepare`. Každé volání čeká na vlastní odpověď. Adaptér odpovídá za izolaci vstupu na přesně určenou verzi zprávy a za směrování odpovědi k volání, které ji vyžádalo. Modelový JSON obsahuje pouze název a volitelný termín.
+- Po obdržení návrhu funkce znovu zavolá `readCurrentContext(intentId)` a načte aktuální čas. Aplikace musí při každém čtení dodat aktuální oprávnění a úplný seznam vstupů příslušné přípravy. Při nedostupnosti autoritativních údajů vrátí `null` nebo chybu. Návrh lze přijmout jen při shodě s původní vazbou a platnosti všech práv v okamžiku kontroly. Výsledný záměr nese základ `delegated_grant`. Zamítnutí vrací pevný důvod bez obsahu zprávy či návrhu.
 
-Pravidlo je čistá funkce bez přístupu k úložišti, modelu nebo síti. Ověření původu aplikačního kontextu přísluší budoucímu serverovému vstupu. Přenos dat poskytovateli modelu, sdílení a zápis úkolu vyžadují vlastní oprávnění.
+Doménová knihovna sama nemá přístup k úložišti grantů. Správnost směrování odpovědi, úplnost podkladů a čerstvost údajů zajišťuje důvěryhodná aplikace. V PR 1A tuto roli plní testovací implementace v paměti. Přenos dat poskytovateli modelu, sdílení a zápis úkolu vyžadují vlastní oprávnění.
 
 ## Budoucí autonomní zápis
 
