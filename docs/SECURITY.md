@@ -1,6 +1,6 @@
 # LOGOS — bezpečnostní hranice a hrozby
 
-**Aktualizováno:** 19. 11. 2026. Invarianty popisují požadované hranice; konkrétní implementovaný rozsah je uveden na konci a v [AUTHENTICATION.md](AUTHENTICATION.md). Agentní vykonávání, granty a obecné schvalování jsou cílový stav, ne hotová ochrana.
+**Aktualizováno:** 19. 11. 2026. Invarianty popisují požadované hranice; konkrétní implementovaný rozsah je uveden na konci a v [AUTHENTICATION.md](AUTHENTICATION.md). PR 1B implementuje úzké granty a odvolatelné schválení syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). Agentní vykonávání a obecné schvalování jsou cílový stav, ne hotová ochrana.
 
 **Základní politika: deny by default.** UI ani model nejsou bezpečnostní autoritou. Kontroly probíhají server-side při každém použití nástroje a bezprostředně před vykonáním externí akce.
 
@@ -90,3 +90,7 @@ Zdroj: Google Gmail scopes https://developers.google.com/workspace/gmail/api/aut
 ## Implementovaný místní zápis
 
 `tasks.create` používá ověřenou operátorskou session při každém volání, přesný origin, striktní vstup a vlastníka odvozeného ze session. Úkol a jeho audit se zapisují v jedné transakci; unikátní klíč vlastníka/požadavku chrání retry. Audit má serverový čas, korelaci a základ `direct_user_command`, bez fiktivního schválení. Čtení úkolů i auditu je omezené na vlastníka. DB odmítá UPDATE/DELETE/TRUNCATE auditu a odstranění navázaného účtu; správce DB však může ochranu změnit. Jde o audit vytvoření úkolů, nikoli kompletní audit autentizace a všech odmítnutých pokusů. Při výpadku DB se zápis nepotvrzuje; provozní značka není náhradní audit. Podrobnosti a retenční hranice: [TASKS.md](TASKS.md).
+
+## Implementované trvalé rozhodování PR 1B
+
+Aktuální práva syntetického zdroje vlastní serverový DB záznam, nikoli model nebo snapshot v záměru. Revokace zdroje/grantu, rozhodnutí a odvolání souhlasu sdílejí transakční zámek vlastníka a atomický audit. Zamítnutí se váže na stabilní identitu návrhu a nelze obejít novým UUID či grantem. Historické schválení zůstává zachované při odvolání; nevzniká tím žádný task zápis. Přesné hranice a požadavky na PR 1C jsou v [APPROVALS.md](APPROVALS.md).

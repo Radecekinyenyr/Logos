@@ -13,7 +13,8 @@ PR 1A navazuje na specifikaci v0.6 z `144945e`.
 - [x] Přímé vytvoření a seznam vlastních místních úkolů, idempotence a audit v jedné transakci.
 - [x] Testovací a CI infrastruktura; historicky doložené výsledky v [AUTHENTICATION.md](AUTHENTICATION.md) a [TASKS.md](TASKS.md).
 - [x] PR 1A: doménová kontrola delegovaného návrhu z jedné verze syntetické školní zprávy, včetně pravidel použití zdroje a testovací fake implementace. [Kontrakt návrhu](TASKS.md).
-- [ ] Obecný audit, perzistence grantů a schválení, agentní runtime a worker.
+- [x] PR 1B: úzká perzistence syntetického zdroje, grantů, přesných záměrů a rozhodnutí včetně revokací, stabilní identity návrhu a transakčního auditu. [Kontrakt](APPROVALS.md).
+- [ ] Obecný audit napříč moduly, agentní runtime a worker.
 - [ ] AI chat a modelové adaptéry, OAuth konektory a skutečné automatizace.
 - [ ] Editace/dokončování/mazání úkolů, kalendář a dlouhodobé cíle.
 - [ ] Provozní obnova přístupu, retence a dokončení gates před reálnými daty.
@@ -35,7 +36,7 @@ V celku musí existovat trvalý stav, obnova, omezený worker, řízený modelov
 | PR | Omezený rozsah | Samostatné ověření |
 |---|---|---|
 | 1A — účel a autorita | Kontrakty záměru/pověření, úzká policy pro jeden scénář, zdrojové vazby a pravidla použití dat; testovací fake | Chybějící účel/grant, nepovolená operace a podvržená autorita se odmítnou; čtení nepovolí nepřípustný výstup |
-| 1B — záměr a rozhodnutí | Perzistence přesné verze záměru, grantu, schválení a auditních vazeb; ověřený uživatelský vstup | Revokace, expirace, změna parametrů/artefaktu, dvojí rozhodnutí a izolace vlastníků |
+| 1B — záměr a rozhodnutí | Implementován přesný záměr `tasks.create` bez účinku, trvalá autorita zdroje/grantu a ověřené rozhodnutí; [hranice](APPROVALS.md) | Revokace zdroje/grantu/souhlasu, expirace, změna verze, sticky zamítnutí, souběh a izolace vlastníků |
 | 1C — řízený místní účinek | Agentní vstup pro úkol se skutečným autorizačním základem; potřebné nové migrace a zachování přímé cesty | Transakční audit, retry/souběh, rollback při chybě auditu; přímý příkaz stále bez druhého potvrzení |
 | 1D — trvalý běh | Fronta, worker, čekání/obnova, vlastnictví práce, stabilní klíče, limity a zrušení; nejprve s fake modelem | Restart před/po účinku, ztracená odpověď, duplicita události, zastaralý worker, zrušení a vyčerpání limitu |
 | 1E — model a celý scénář | OpenAI adapter, výběr iniciativy pro syntetické události, propojení přehledu běhu a schvalování | Událost bez jednotlivého příkazu vede k oprávněnému výsledku nebo nečinnosti/upřesnění; bezpečnostní i obsahové scénáře |

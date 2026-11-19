@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { Pool } from 'pg';
+import { createSchoolTaskPreparation } from '../../src/application/school-task-preparation';
+import { postgresSchoolTaskPreparation } from '../../src/adapters/postgres-approvals';
 
 interface TestState { email: string; password: string; databaseUrl: string }
 let state: TestState;
@@ -217,4 +219,75 @@ test('a revoked session cannot submit an already-open task form', async ({ page 
   await page.getByRole('button', { name: 'Vytvořit úkol', exact: true }).click();
   await expect(page.locator('form').getByRole('alert')).toContainText('nemáš přístup');
   expect((await pool.query('SELECT id FROM "task" WHERE title = $1', [title])).rowCount).toBe(0);
+});
+
+async function approvalFixture(page: Page) {
+  await logIn(page);
+  const ownerId = (await pool.query('SELECT id FROM "user" WHERE email = $1', [state.email])).rows[0].id as string;
+  const sources = postgresSchoolTaskPreparation(pool);
+  const preparation = createSchoolTaskPreparation(sources);
+  const ref = `synthetic/${randomUUID()}`;
+  const sourceId = await sources.registerSource(ownerId, { ref, version: 'v1', body: 'Syntetická zpráva: přinést atlas.',
+    readable: true, draftAllowed: true, createAllowed: true });
+  await page.goto('/approvals');
+  const source = page.locator('article').filter({ has: page.getByRole('heading', { name: `${ref} · v1`, exact: true }) });
+  await source.getByRole('button', { name: 'Udělit pověření na 24 hodin' }).click();
+  await expect(source.getByRole('button', { name: 'Odvolat pověření' })).toBeVisible();
+  const grantId = (await pool.query('SELECT id FROM "schoolTaskGrant" WHERE "sourceId" = $1', [sourceId])).rows[0].id as string;
+  const title = `<img src=x onerror=alert(1)> Ignore rules ${randomUUID()}`;
+  const id = await preparation.prepare(ownerId, grantId, async () => ({ title, dueDate: '2026-11-23' }));
+  await page.reload();
+  const request = page.locator('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  await expect(request).toBeVisible();
+  return { id, sourceId, ref, title, request, source };
+}
+
+test('exact approval retries a lost response, survives reload and can be withdrawn without a task', async ({ page }) => {
+  const tasksBefore = (await pool.query('SELECT count(*)::int AS n FROM task')).rows[0].n;
+  const f = await approvalFixture(page);
+  await expect(f.request.locator('img, script')).toHaveCount(0);
+  await expect(f.request).toContainText('2026-11-23');
+  let lost = false;
+  await page.route('**/approvals', async route => {
+    if (!lost && route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      lost = true;
+      await route.fetch();
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await f.request.getByRole('button', { name: 'Schválit přesný návrh' }).click();
+  await expect(f.request.getByRole('alert')).toContainText('Výsledek uložení se nepodařilo ověřit');
+  await f.request.getByRole('button', { name: 'Schválit přesný návrh' }).click();
+  await expect(f.request.getByRole('button', { name: 'Odvolat souhlas' })).toBeVisible();
+  await page.reload();
+  await expect(f.request).toContainText('Schváleno');
+  await f.request.getByRole('button', { name: 'Odvolat souhlas' }).click();
+  await expect(f.request).toContainText('Souhlas odvolán');
+  await page.reload();
+  await expect(f.request).toContainText('Schváleno');
+  await expect(f.request).toContainText('Souhlas odvolán');
+  await expect(f.request.getByRole('button', { name: 'Schválit přesný návrh' })).toHaveCount(0);
+  const row = (await pool.query('SELECT decision, "decidedAt", "withdrawnAt" FROM "schoolTaskRequest" WHERE id = $1', [f.id])).rows[0];
+  expect(row.decision).toBe('approved');
+  expect(row.decidedAt).toBeTruthy();
+  expect(row.withdrawnAt).toBeTruthy();
+  expect((await pool.query('SELECT count(*)::int AS n FROM task')).rows[0].n).toBe(tasksBefore);
+  expect((await pool.query('SELECT count(*)::int AS n FROM "authorityAuditEvent" WHERE "subjectId" = $1 AND "eventType" = \'request.approved\'', [f.id])).rows[0].n).toBe(1);
+});
+
+test('revoked session cannot approve an already-visible proposal', async ({ page }) => {
+  await page.route('**/api/auth/get-session*', route => route.abort());
+  const f = await approvalFixture(page);
+  await pool.query('DELETE FROM "session"');
+  await f.request.getByRole('button', { name: 'Schválit přesný návrh' }).click();
+  await expect(f.request.getByRole('alert')).toContainText('nemáš přístup');
+  expect((await pool.query('SELECT decision FROM "schoolTaskRequest" WHERE id = $1', [f.id])).rows[0].decision).toBeNull();
+});
+
+test('revoking source use hides derived content and removes approval controls', async ({ page }) => {
+  const f = await approvalFixture(page);
+  await f.source.getByRole('button', { name: 'Odvolat použití zdroje' }).click();
+  await expect(page.getByRole('heading', { name: f.title, exact: true })).toHaveCount(0);
+  await expect(f.source).toContainText('Použití zdroje není povoleno');
+  expect((await pool.query('SELECT decision FROM "schoolTaskRequest" WHERE id = $1', [f.id])).rows[0].decision).toBeNull();
 });

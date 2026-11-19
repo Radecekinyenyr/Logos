@@ -1,19 +1,14 @@
-/** Data contracts; persistence and trust verification are intentionally future work. */
-export type ApprovalState = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled';
+/** Exact persisted request. Expiry/authority validity are evaluated separately. */
 export type ActionRequest = {
   id: string;
+  intentId: string;
+  ownerId: string;
   intentHash: string;
-  actorId: string;
-  operation: string;
-  resourceRefs: readonly string[];
-  sourceRefs: readonly string[];
-  explanation: string;
-  expectedEffects: readonly string[];
-  risks: readonly string[];
-  reversible: boolean;
-  createdAt: string;
   expiresAt: string;
-  state: ApprovalState;
+  decision: 'approved' | 'rejected' | null;
+  decidedAt: string | null;
+  withdrawnAt: string | null;
+  cancelledAt: string | null;
 };
 export type AuditEvent = {
   id: string;
