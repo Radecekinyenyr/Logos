@@ -2,7 +2,7 @@
 
 ## Uživatelské chování
 
-Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářním datem. Jedno odeslání formuláře je přímý příkaz, bez druhého schválení. Úkol nemá externí účinky, sdílení ani automatické následky. Seznam zobrazuje posledních 100 úkolů vlastníka a jejich historii vytvoření. Editace, dokončování, mazání, kalendář, AI návrhy a automatizace nejsou implementované.
+Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářním datem. Jedno odeslání formuláře je přímý příkaz, bez druhého schválení. Úkol nemá externí účinky, sdílení ani automatické následky. Seznam zobrazuje posledních 100 úkolů vlastníka a jejich historii vytvoření. Editace, dokončování, mazání, kalendář a automatizace nejsou implementované. PR 1B ukládá a schvaluje syntetické návrhy odděleně, bez vytváření úkolů; viz [APPROVALS.md](APPROVALS.md).
 
 ## Rozhraní a důvěra
 
@@ -36,7 +36,7 @@ V syntetické vývojové fázi není automatická retence ani mazání úkolů/a
 
 ## PR 1A — návrh soukromého místního úkolu
 
-Doména vyhodnocuje jediný účel `prepare_school_task_draft`. `SchoolTaskDraftIntent` zpřesňuje existující `ActionIntent` o vlastníka, účel, ID grantu, zdroj s verzí, publikum a normalizované parametry. Aplikace určuje operaci `draft`, schopnost `tasks.draft`, cíl `local.tasks` a publikum vlastníka. Výsledek `allow` platí pouze pro tento návrh v paměti. Případná budoucí žádost o schválení (`ActionRequest`) musí odkazovat na přesnou verzi záměru.
+Doména vyhodnocuje jediný účel `prepare_school_task_draft`. `SchoolTaskDraftIntent` zpřesňuje existující `ActionIntent` o vlastníka, účel, ID grantu, zdroj s verzí, publikum a normalizované parametry. Aplikace určuje operaci `draft`, schopnost `tasks.draft`, cíl `local.tasks` a publikum vlastníka. Výsledek `allow` platí pouze pro tento návrh v paměti. PR 1B vytváří samostatnou přesnou verzi záměru `tasks.create` a váže na ni `ActionRequest`; draftové povolení samo zápis neautorizuje.
 
 - Aplikace dodává identitu záměru, vlastníka, účel, vazbu na konkrétní grant, aktuální čas a metadata všech vstupů přípravy. Testovací prostředí tuto důvěryhodnou stranu nahrazuje lokální fixture. Obsah zprávy ani modelové citace seznam vstupů neurčují.
 - Před místní přípravou ověří `checkSchoolTaskDraftScope` shodu vlastníka, účelu a rozsahu aktivního neexpirovaného grantu. Povolí právě jednu konkrétní verzi syntetické školní zprávy. Zdroj musí dovolit jak čtení, tak odvození soukromého školního návrhu pro vlastníka. Další vstup, neznámá verze či chybějící právo přípravu zastaví.

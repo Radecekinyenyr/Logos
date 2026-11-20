@@ -6,7 +6,7 @@
 
 - **Požadavek:** reaktivní, proaktivní a dlouhodobá cílová autonomie pod kontrolou uživatele; ruční i agentní automatizace; izolovaná tvorba a vyměnitelné modely.
 - **Doporučené řešení:** jeden perzistentní runtime, společná cesta autorizovaných akcí, PostgreSQL fronta a worker v modulárním monolitu. Konkrétní kontrakty a migrace vzniknou s nejbližším implementačním PR.
-- **Implementováno:** autentizační základ, přímé místní úkoly s auditem a idempotencí, lineární validátor workflow a úzké pravidlo PR 1A pro návrh soukromého místního úkolu ze syntetické školní zprávy. AI, obecné schvalování, perzistence grantů, worker, konektory, cíle a sandbox implementované nejsou; viz [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Implementováno:** autentizační základ, přímé místní úkoly s auditem a idempotencí, lineární validátor workflow a úzké pravidlo PR 1A pro návrh soukromého místního úkolu ze syntetické školní zprávy. PR 1B doplňuje úzké trvalé granty a rozhodnutí pro syntetické školní úkoly bez účinku podle [APPROVALS.md](APPROVALS.md). AI, obecné schvalování, worker, konektory, cíle a sandbox implementované nejsou; viz [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Otevřené otázky:** §10. Schválená ADR mají přednost; pracovní technologické volby zůstávají `Provisional` podle [DECISIONS.md](DECISIONS.md).
 
 Bezpečnostní pravidla jsou autoritativně v [SECURITY.md](SECURITY.md), pořadí a akceptační kritéria v [ROADMAP.md](ROADMAP.md). Nezavádět samostatné služby nebo univerzální agentní framework jen podle názvů odpovědností níže.

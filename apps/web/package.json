@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "auth:smoke": "node scripts/auth-smoke.mjs",
     "test": "tsx --test tests/auth-config.test.ts tests/auth-password.test.ts tests/tasks-service.test.ts",
-    "test:integration": "tsx --test --test-concurrency=1 tests/auth-integration.test.ts tests/auth-migrations.test.ts tests/tasks-integration.test.ts",
+    "test:integration": "tsx --test --test-concurrency=1 tests/auth-integration.test.ts tests/auth-migrations.test.ts tests/tasks-integration.test.ts tests/approvals-integration.test.ts",
     "test:e2e": "playwright test",
     "auth:migrate": "tsx scripts/auth-migrate.ts",
     "auth:check": "auth check --config ./auth-cli.ts",

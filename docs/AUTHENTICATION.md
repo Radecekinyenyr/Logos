@@ -1,6 +1,6 @@
 # LOGOS — autentizační základ
 
-Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace umožňuje místní úkoly a jejich audit; ostatní produktové obrazovky zůstávají demo; veřejné nasazení a připojení osobních služeb nejsou součástí tohoto PR.
+Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace umožňuje místní úkoly a jejich audit; PR 1B navíc přidává úzké syntetické schvalování podle [APPROVALS.md](APPROVALS.md); ostatní produktové obrazovky zůstávají demo; veřejné nasazení a připojení osobních služeb nejsou součástí tohoto PR.
 
 ## Hranice implementace
 
@@ -48,7 +48,7 @@ Otevři `http://127.0.0.1:3000/login`. HTTP mimo loopback konfigurace odmítne. 
 
 `apps/web/migrations/0001-auth.sql` je vygenerována a ověřena vůči instalované verzi Better Auth. Obsahuje User, Session, Account, Verification a RateLimit včetně unikátních omezení, FK a indexů poskytovatele. Role vlastní aplikace v DB mají mít jen potřebná oprávnění; migrace mohou běžet pod odděleným migračním účtem.
 
-Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
+Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql` a `0003-approvals.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
 
 Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí.
 

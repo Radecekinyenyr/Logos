@@ -40,11 +40,11 @@ Web i worker vstupují přes ověřené aplikační use cases. Ty koordinují č
 
 PR 1A váže návrh `tasks.draft` na jedno volání místní přípravy a kontroluje rozsah oprávnění před přípravou i po ní. Používá specializaci `ActionIntent` a sdílí s přímým příkazem validaci parametrů úkolu. Jediným volajícím je zatím testovací prostředí.
 
-`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
+`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. PR 1B přidává úzké trvalé schvalování syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Schvalování má ověřené operátorské vstupy a UI; producent návrhů je zatím pouze interní syntetická testovací cesta. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
 
 ## Datové entity pro první iterace
 
-Auth entity, Task a audit vytvoření úkolu mají SQL implementaci. Ostatní níže uvedené entity jsou cílový návrh, nikoli hotové migrace.
+Auth entity, Task, audit vytvoření úkolu a úzké entity PR 1B popsané v [APPROVALS.md](APPROVALS.md) mají SQL implementaci. Ostatní níže uvedené entity jsou cílový návrh, nikoli hotové migrace.
 
 - User, Session, ConnectedAccount, CredentialReference
 - SourceResource (původ/čas/typ), Task, CalendarEventLink
@@ -53,7 +53,7 @@ Auth entity, Task a audit vytvoření úkolu mají SQL implementaci. Ostatní n�
 - ChatThread, Message, ToolCall, ModelUsage
 - Postupně: záznam autonomního běhu, účelu a pověření; později Goal/GoalVersion, plán a milníky, ArchiveObject, ImportJob, DerivedFact, SearchIndex
 
-Jde o pojmy, nikoli požadavek založit všechny tabulky v první etapě. `ActionIntent` a existující `ActionRequest` mají při implementaci dostat jednotný význam záměru a žádosti o jeho schválení; nevytvářet paralelní autorizační modely.
+Jde o pojmy, nikoli požadavek založit všechny tabulky v první etapě. `ActionIntent` má specializaci pro přesnou verzi vytvoření školního úkolu; `ActionRequest` odkazuje na tuto verzi a odděluje historické rozhodnutí od jeho aktuální použitelnosti. Nevytvářet paralelní autorizační modely.
 
 Před databázovými migracemi stanovit: vlastníka každé entity, uniqueness constraints, foreign keys, retenční pravidla, transakční hranice, idempotency key a migrace s návratem/obnovou. Použij outbox pattern teprve při skutečné potřebě spolehlivě odesílat události přes hranici transakcí.
 

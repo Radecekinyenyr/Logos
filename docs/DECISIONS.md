@@ -47,6 +47,14 @@ ADR-011 zůstává platné pro existující přímé místní úkoly. Před auto
 
 Ověřit v prvním řezu: restart, duplicity, souběh, revokaci, nejasný výsledek a limity. Přehodnotit frontu/orchestraci teprve při doložených problémech obnovy, časovačů, verzování nebo provozu. Sandbox a plné dlouhodobé cíle nejsou předpokladem tohoto řezu.
 
+## ADR-014 — Trvalé rozhodnutí před místním účinkem
+
+**Stav: Approved — architektonický směr.** Uživatel 19. 11. 2026 výslovně přijal hranici PR 1B/1C, úzký relační model, oddělení `tasks.draft`/`tasks.create`, neměnné záměry a transakční audit. Vyžádal aktuální autoritu zdroje, stabilní logickou identitu návrhu a odvolání již uděleného souhlasu při zachování historie.
+
+PR 1B ukládá přesný budoucí účinek a rozhodnutí bez vytvoření úkolu. PR 1C doplní ověřený delegovaný zápis a pravdivý task audit. Nevzniká obecný framework ani nová provozní služba. Přímé úkoly zachovávají ADR-011.
+
+**Implementační detaily jsou pracovní volby, nikoli další samostatně schválené produktové zásady:** společný zámek řádku vlastníka, jeden logický návrh na verzi syntetického zdroje, monotónní revokace, 24hodinový grant a nejvýše hodinová žádost. Kontrakty, kompromisy a ověření popisuje [APPROVALS.md](APPROVALS.md). Jemnější souběh, více povinností na zdroj a UI znovuotevření zamítnutého návrhu přidávat teprve s konkrétním use case.
+
 ## Revizní pravidlo
 
 Rozhodnutí měnit při existujícím problému a s popisem dopadů; verzovat v Gitu. Není dovoleno přiřazovat status 'Approved' pouhému návrhu assistantova technologického stacku.
