@@ -1,13 +1,15 @@
 # LOGOS — řídicí specifikace
 
-**Verze:** 0.6 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 19. 11. 2026
+**Verze:** 0.7 · **Stav:** schválený produktový směr, technické detaily ve vývoji · **Aktualizováno:** 21. 11. 2026
 **Účel:** jediný aktuální přehled požadované podoby a fungování Logosu. Popisuje cílové chování, nikoli seznam hotových funkcí. Implementovaný stav a postup jsou v [roadmapě](docs/ROADMAP.md), technická koncepce v [architektuře](docs/ARCHITECTURE.md) a [inteligentní vrstvě](docs/INTELLIGENCE.md). Historie změn je v Gitu.
 
 ## 1. Vize a zásady
 
-Logos je **osobní inteligentní vrstva podporující digitální i osobní život uživatele** prostřednictvím povolených aplikací, zařízení a dat. Uživatel stanovuje cíle, priority, pravidla a rozsah pověření; Logos samostatně navrhuje postup, provádí povolené kroky a ověřuje výsledky.
+Logos je **univerzální, modulární a rozšiřitelná inteligentní platforma nad osobním a digitálním životem uživatele**. Propojuje informace z povolených zdrojů, vyhodnocuje souvislosti a prostřednictvím připojených modulů vykonává autorizované operace. Uživatel stanovuje cíle, priority, pravidla a rozsah pověření; Logos samostatně navrhuje postup, provádí povolené kroky a ověřuje výsledky.
 
 Propojuje **reaktivní práci** na přímém zadání, **proaktivní iniciativu** na základě relevantních změn a souvislostí a **dlouhodobou cílovou autonomii** s průběžným plánováním a vyhodnocováním pokroku. Může vytvářet a upravovat dílčí plány v povoleném rozsahu. Nové samostatné cíle navrhuje; aktivovat je může jen podle výslovného pověření uživatele.
+
+Cílově pracuje s různorodými podporovanými zdroji: školními a pracovními systémy, e-mailem, kalendáři, komunikačními službami, soubory, programátorskými projekty a vlastními znalostními databázemi; později také se senzory, domácí automatizací, kamerovými detekcemi či provozem 3D tiskáren. Jde o příklady otevřeného směru, nikoli uzavřený katalog nebo rozšíření současného MVP. Školní scénář ověřuje první společné mechanismy; neurčuje hranice produktu.
 
 **Principy:**
 - Funkční malé celky před předčasnou komplexitou a vizuálním dolaďováním.
@@ -15,7 +17,7 @@ Propojuje **reaktivní práci** na přímém zadání, **proaktivní iniciativu*
 - Bez souhlasu neměnit uživatelem stanovené cíle, priority, pravidla či omezení a nerozšiřovat vlastní oprávnění. Konflikt či neefektivnost oznámit a navrhnout změnu; do rozhodnutí pokračovat jen v neproblematické práci.
 - Iniciativa ani modelový návrh nezakládají oprávnění. V platném pověření pracovat bez opakovaných potvrzení; rizikové a nejasné kroky předložit uživateli.
 - AI je vyměnitelná služba, nikoli autorita pro přístupová pravidla ani jediný držitel dat a stavu.
-- Modulární architektura, dohledatelné výsledky, řízené schvalování a ověřitelné hranice.
+- Nové zdroje a schopnosti přidávat přes jasná rozhraní bez opakovaného přepisování společného jádra. Sdílet mechanismy běhu, obnovy, limitů a auditu; zachovat konkrétní pravidla jednotlivých domén a zdrojů.
 - Navrhnout celou vizi, podrobně rozpracovávat a implementovat nejbližší část.
 
 ## 2. UI a používání
@@ -36,10 +38,12 @@ Hlavní sekce:
 
 Jednotná postranní navigace na desktopu; mobilní varianty podle velikosti obrazovky. UI lze přepracovat bez změny bezpečnostních hranic a podstaty datového modelu. Správa cílů se může rozvíjet postupně bez předepisování nové obrazovky v prvním řezu.
 
+Pro plánovaný background provoz platí: odhlášení ukončí interaktivní session, ale nepřeruší povolené běhy. Samostatné ovládání umožní běh pozastavit, obnovit nebo zrušit; zákaz účtu a revokace zastaví další práci. Tyto runtime funkce dosud nejsou implementované.
+
 ## 3. Funkcionality
 
 - **F01 — Jednotné rozhraní:** dashboard, chat, úkoly, automatizace, schvalování, soubory.
-- **F02 — Integrace:** e-mail, kalendář, cloudové dokumenty, další služby a zařízení; rozsah stanovuje uživatel.
+- **F02 — Integrace a rozšiřující moduly:** postupně připojovat podporované datové zdroje, události, specializované zpracování a vykonávací schopnosti. Rozsah stanovuje uživatel; připojení zdroje samo neopravňuje ke všem operacím s jeho daty nebo zařízením.
 - **F03 — AI asistent:** v přirozeném jazyce přijímá zadání, vysvětluje, vyhledává a propojuje informace z povolených zdrojů, plánuje více kroků, používá řízené nástroje a ověřuje výsledky. Nejasnosti přizná a vyžádá upřesnění.
 - **F04 — Autonomní iniciativa:** rozpoznává relevantní události, povinnosti, problémy a příležitosti, i bez jednotlivého přímého příkazu. Práci zahajuje jen pro explicitní účel v rozsahu uživatelského pověření; respektuje priority, rozpočty a pozornost uživatele.
 - **F05 — Automatizace:** ruční i agentní tvorba spouštěčů, kroků, podmínek a akcí; cílově vizuálně i přirozeným jazykem. Běží bez otevřené aplikace, používají verzované definice a audit. Editace nemění běžící verzi; vytvoření či aktivace workflow samo nepřiděluje oprávnění.
@@ -53,7 +57,9 @@ Jednotná postranní navigace na desktopu; mobilní varianty podle velikosti obr
 
 ## 4. Architektura a modularita
 
-Logické odpovědnosti: UI, Identity/Auth, agentní runtime a iniciativa, cíle a kontext, Automation Engine, Policy & Approval, integrace, Data & Storage, Audit & Notifications a Tasks/Calendar. Jde o odpovědnosti, nikoli požadavek na samostatné služby. Chat, autonomní běhy i workflow používají společné řízené nástroje a aplikační služby. AI neobchází Policy; doména je nezávislá na poskytovateli modelu a builderu.
+Logické odpovědnosti: UI, Identity/Auth, společný autonomní runtime a iniciativa, cíle a kontext, Automation Engine, Policy & Approval, konektory, specializované datové procesory, vykonávací adaptéry, Data & Storage, Audit & Notifications a doménové moduly jako Tasks/Calendar. Jde o odpovědnosti v současném modulárním monolitu, nikoli požadavek na samostatné služby. Chat, autonomní běhy i workflow podle potřeby používají společné řízené aplikační služby; nemusejí mít stejný způsob spouštění. Interpretace a plánování jsou oddělené od autorizace, provedení a ověření výsledku.
+
+Společné mechanismy nesmějí bez konkrétního důvodu záviset na školním scénáři, jediném konektoru nebo AI poskytovateli. Konektor zpřístupňuje data, zdroj událostí hlásí změny, specializovaný modul může nezávisle vyhodnocovat například obraz a vykonávací adaptér poskytuje konkrétní povolené operace. Zpracování může probíhat lokálně a předávat pouze nezbytnou strukturovanou událost s původem a nejistotou; různé nároky na latenci, soukromí a výkon nevyžadují jediný způsob výpočtu.
 
 Cílově Logos podporuje OpenAI, Anthropic a postupně lokální či samostatně hostované modely; schopnosti se mohou lišit. Autoritativní stav cílů, pověření a běhů zůstává v Logosu. Uživatel určuje, která data smí zpracovávat který poskytovatel.
 
@@ -72,12 +78,13 @@ Nové moduly a závislosti přidávat pro doloženou potřebu; veřejné kontrak
 - **S07:** Schválení ukáže konkrétní obsah a dopady včetně artefaktů a příjemců. Změna záměru vyžaduje nové posouzení; platné oprávnění a souhlas ověřit znovu před provedením.
 - **S08:** Originály a odvozené poznatky mají dohledatelný vztah; shrnutí ani transformace neruší omezení použití zdrojů. TV režim nesmí odhalovat citlivá data.
 - **S09:** Generovaný kód běží izolovaně bez produkčních přístupů; jeho výstup ani úspěšný test nezakládají oprávnění k nasazení nebo sdílení.
+- **S10:** Senzorová či obrazová detekce je nejistý podklad, nikoli oprávnění nebo zaručený fakt. Zpracování respektuje práva dotčených osob. Časově kritické a bezpečnostní řízení zařízení musí fungovat i bez vzdáleného modelu či centrálního runtime.
 
 Konkrétní bezpečnostní pravidla včetně odvozených dat jsou v [SECURITY.md](docs/SECURITY.md).
 
 ## 6. Etapy
 
-1. **První autonomní řez v rámci MVP:** syntetická událost → vyhodnocení modelem → přesný návrh místního úkolu → policy, schválení nebo omezený grant → zápis a audit. Od počátku explicitní účel, vazba na uživatelské pověření, trvalý stav a bezpečná obnova. Rozdělit do menších ověřitelných PR; dokončení jednotlivého PR neznamená dokončení celku.
+1. **První autonomní řez v rámci MVP:** syntetická událost → vyhodnocení modelem → přesný návrh místního úkolu → policy, schválení nebo omezený grant → zápis a audit. Jeden školní scénář ověřuje malé společné runtime jádro se scénářovými adaptéry. Od počátku explicitní účel, vazba na uživatelské pověření, trvalý stav a bezpečná obnova. Rozdělit do menších ověřitelných PR; dokončení jednotlivého PR neznamená dokončení celku.
 2. **Dokončení MVP 0.1:** skutečné přihlášení, UI, textový AI chat, Gmail, Calendar, úkoly, schvalování, audit a úplná vertikála „e-mail → analýza → úkol → kalendář“. Brzy ověřit přenositelnost druhým modelovým adapterem.
 3. **Další rozvoj:** plnohodnotná správa dlouhodobých cílů, konfigurovatelné lineární automatizace, oznámení; Google Drive, dokumenty, obrazové vstupy a kontextové hledání.
 4. **Později:** sandbox pro generovaný kód a nové nástroje, osobní cloud, digitální archiv, grafový builder, pokročilá multimodalita a další lokální schopnosti.
@@ -92,7 +99,7 @@ Diskuse → výslovné schválení → aktualizace specifikace. Schválení doku
 
 - Hardware, provoz sandboxu, prostor a ověřená strategie záloh.
 - Retence a odstranění originálů, odvozených dat, artefaktů a auditu.
-- Výchozí rozsah autonomních grantů a přesné chování odhlášení vůči běhům.
+- Výchozí rozsah autonomních grantů mimo první omezený scénář.
 - Povolené účely, zdroje, příjemci a poskytovatelé zpracování dat.
 - Konečná auth knihovna, ORM a provozní infrastruktura; současné volby bez důvodu neměnit.
 - OAuth scopes, testovací projekt a požadavky verifikace.

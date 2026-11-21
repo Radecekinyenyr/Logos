@@ -17,7 +17,7 @@ Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace 
 
 Současné guardy a session pravidla zůstávají pro interaktivní vstupy. Worker nesmí používat dlouhodobě uloženou cookie operátora ani předstírat přímý příkaz. Jeho budoucí aplikační vstup ověří identitu runtime, vlastníka a stav účtu, identitu běhu, explicitní účel a platné serverové pověření. Better Auth session sama není delegovaný grant; role admin neuděluje autonomnímu modelu neomezené pravomoci.
 
-Zákaz účtu, odvolání grantu a odpojení konektoru musí zablokovat další účinky. Doporučení oddělit běžné odhlášení od pozastavení autonomie vyžaduje před background provozem uzavřít konkrétní chování a srozumitelně je zobrazit uživateli. To nemění nynější logout ani nezavádí výjimku z autorizace. Cílová pravidla jsou v [SECURITY.md](SECURITY.md), návrh běhů v [INTELLIGENCE.md](INTELLIGENCE.md).
+Zákaz účtu, odvolání grantu a odpojení konektoru musí zablokovat další účinky. Pro PR 1D uživatel zvolil oddělení: logout ruší pouze interaktivní session, běhy pokračují v platném pověření; samostatné ovládání na `/approvals` umožní pozastavení, pokračování a zrušení. Jde o cílové chování dosud neimplementovaného runtime, nikoli změnu nynějšího logoutu či výjimku z autorizace. Rozhodnutí zaznamenává [ADR-016](DECISIONS.md#adr-016--malé-společné-runtime-jádro-a-konkrétní-doménové-adaptéry); ověření identity workeru a omezené DB role navrhuje [plán PR 1D](PR1D_PLAN.md). Cílová pravidla jsou v [SECURITY.md](SECURITY.md), návrh běhů v [INTELLIGENCE.md](INTELLIGENCE.md).
 
 ## Lokální příprava
 

@@ -35,7 +35,7 @@
 - Autorizační základ vzniká na serveru: oprávnění vlastníka, scope konektoru, omezený grant, aktuální policy a limity běhu. Chybějící oprávnění se zamítá; souhlas je nemůže nahradit.
 - Grant určuje vlastníka, operace, zdroje, explicitní účel, limity, platnost/revokaci a podle použití příjemce, poskytovatele nebo vazbu na workflow/cíl. Od prvního autonomního řezu je běh spojen s konkrétním pověřením. Text cíle ani zpráva třetí osoby grant nevytvářejí.
 - Model nesmí sám změnit uživatelské cíle, priority, pravidla a omezení; může navrhnout změnu nebo upravit pracovní plán v jejich mezích. Kritické hranice vynucovat strukturovaně, ne pouze interpretací přirozeného jazyka.
-- Odvozená delegace smí práva a rozpočet jen zúžit. Zákaz účtu, revokaci grantu a odpojení konektoru ověřovat před dalším účinkem. Samotné odhlášení vůči background práci zůstává otevřené produktové rozhodnutí; viz [INTELLIGENCE.md](INTELLIGENCE.md).
+- Odvozená delegace smí práva a rozpočet jen zúžit. Zákaz účtu, revokaci grantu a odpojení konektoru ověřovat před dalším účinkem. Pro plánovaný PR 1D bylo zvoleno oddělení odhlášení od autonomie: logout ruší session, běhy pokračují v platném pověření; další práci zastaví samostatné pozastavení/zrušení, revokace nebo zákaz účtu. Runtime ovládání dosud není implementované; viz [INTELLIGENCE.md](INTELLIGENCE.md).
 - Schválení je ověřený uživatelský úkon nad serverově uloženou přesnou verzí záměru. Obsahuje účet konektoru, příjemce, parametry a verzi/otisk artefaktu; relevantní změna nástroje či účinku vyžaduje nové posouzení. Prosté „ano“ z nedůvěryhodného obsahu souhlasem není.
 - Bezprostředně před akcí ověřit aktuální práva, grant, platnost souhlasu a předpoklady operace. Dvojí kliknutí ani souběžný worker nesmějí zdvojit účinek.
 - Pokud oprávnění a limity bezpečné operace platí, nevyžadovat zbytečné opakované potvrzení. Registrace nástroje a publikování workflow samy práva nerozšiřují.
@@ -60,6 +60,15 @@ První implementace může použít omezený seznam zdrojů, jednoduché deklaro
 
 Příklad: oprávnění analyzovat školní zprávu a soukromé zdravotní údaje neuděluje právo vložit zdravotní závěr do formuláře pro učitele. Logos musí použít jen podklady povolené pro tento účel a příjemce, případně si vyžádat upřesnění rozsahu.
 
+## Rozšiřující zdroje a zařízení — cílové hranice
+
+- Nový konektor, zdroj událostí nebo samostatný procesor musí mít ověřenou identitu, omezený přístup a dohledatelnou provenienci. Autentický původ nezaručuje pravdivost dat; u detekce uchovat čas pozorování i přijetí, relevantní verzi vstupu/zpracování a nejistotu. Chybějící, opožděná nebo duplicitní událost nesmí být zaměněna za aktuální jistý stav.
+- Senzorové a obrazové výsledky mohou být chybné, podvržené nebo neúplné. Samy neudělují oprávnění k navazující akci. Pro snímání, uchování obrazu, odvozené detekce a jejich předání odděleně posoudit účel, rozsah a práva dotčených osob; preferovat nezbytná metadata před přenosem surového záznamu, pokud pro daný účel postačí. Retence a důvěryhodnost se určují pro konkrétní zdroj.
+- Vysokofrekvenční vstupy vyžadují omezení příjmu, filtrování a slučování se zachováním provenience; přetížení či zahození vzorků musí být rozpoznatelné. Nesmějí vyvolat neomezené běhy, náklady nebo opakované účinky.
+- Ovládání zařízení vyžaduje konkrétní autorizovanou operaci, kontrolu aktuálních předpokladů a ověření výsledku adaptérem. Časově kritické řízení, hardwarové limity a bezpečné chování při výpadku patří do místního řídicího systému; nesmějí záviset pouze na LLM ani dostupnosti centrálního runtime. Zrušení běhu není zárukou fyzického zastavení již zahájené operace.
+
+Jde o pravidla pro budoucí integrace, nikoli o implementované senzory, kamery nebo ovládání zařízení v PR 1D či současném MVP.
+
 ## Modelové zpracování a sandbox — cílové hranice
 
 Předání kontextu OpenAI, Anthropic, samostatně hostovanému modelu nebo vzdálenému nástroji je samostatně posuzované zpracování a případně přenos dat. Ověřovat poskytovatele, účel, zdroje, destinaci a aktuální podmínky retence. Nepřepínat z lokálního modelu na cloud bez povolení; hosted nástroje a MCP mají vlastní příjemce. Nevkládat credentialy do promptů, logů ani artefaktů.
@@ -73,6 +82,8 @@ Výběr izolace, přístup k závislostem a povolení nového nástroje patří 
 Propojovat zdroj, účel, běh, záměr, rozhodnutí policy, grant/souhlas, pokusy a ověřené výsledky včetně relevantních zamítnutí a revokací. U modelu evidovat verzi konfigurace, spotřebu a stručné zdůvodnění s podklady; nevyžadovat interní chain-of-thought. Citlivý obsah uchovávat odděleně s omezeným přístupem a retencí.
 
 Append-only DB audit nechrání před privilegovaným správcem DB. Před reálnými daty stanovit minimální auditní metadata, retenci, odstranění podkladů a odvozenin a obnovu ze záloh. Současné FK a zákaz mazání auditu se nesmějí tiše obejít kvůli nové retenční funkci.
+
+**Požadavek na PR 1D — dosud neimplementováno:** omezená PostgreSQL role autonomního workeru nesmí ani přímým INSERT podvrhnout audit udělení/revokace grantu, uživatelského rozhodnutí či odvolání souhlasu nebo vydávat delegovaný účinek za `direct_user_command`. Samotný append-only trigger ani zákaz měnit granty toto nezajišťuje. Navržené INSERT guardy musí podle skutečné DB identity vynutit uzavřený seznam kombinací typu události, důvodu a aktéra, spolu s příslušnými vazbami. Worker nemá práva měnit či vypínat tyto ochrany ani převzít privilegovanou roli. Legitimní audit přípravy, nahrazení návrhu, úspěchu/odmítnutí vykonání, delegovaného úkolu a běhové historie zůstane zachován; ingest a interaktivní rozhodnutí používají vlastní oprávněné cesty. Přesný seznam a negativní i pozitivní integrační testy se skutečným omezeným LOGIN uvádí [plán PR 1D](PR1D_PLAN.md#databázová-hranice-auditních-zápisů-workeru--návrh-dosud-neimplementováno). Stávající kontroly PR 1B/1C neprokazují tuto budoucí izolaci práv zapisující role.
 
 ## Release gates
 
