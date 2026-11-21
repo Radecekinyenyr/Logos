@@ -3,7 +3,7 @@ import type { ActionIntent } from './policy.js';
 import type { ActionRequest } from './contracts.js';
 
 export class ApprovalError extends Error {
-  constructor(public readonly code: 'invalid_input' | 'forbidden' | 'conflict' | 'authority_expired' | 'unavailable') {
+  constructor(public readonly code: 'invalid_input' | 'forbidden' | 'conflict' | 'authority_expired' | 'already_executed' | 'unavailable') {
     super(code);
     this.name = 'ApprovalError';
   }
@@ -78,6 +78,7 @@ export type ApprovalView = ActionRequest & {
   title: string; dueDate: string | null;
   sourceRef: string; sourceVersion: string; revision: number; grantId: string;
   eligible: boolean;
+  execution: { id: string; taskId: string; completedAt: string } | null;
 };
 export type SourceView = { id: string; ref: string; version: string; body: string | null; revoked: boolean; usable: boolean };
 export type GrantView = { id: string; sourceId: string; expiresAt: string; revoked: boolean };

@@ -9,14 +9,15 @@ const eventLabels: Record<string, string> = {
   'source.registered': 'Syntetický zdroj zaregistrován', 'source.revoked': 'Použití zdroje odvoláno',
   'grant.issued': 'Pověření uděleno', 'grant.revoked': 'Pověření odvoláno', 'intent.proposed': 'Verze návrhu uložena',
   'request.cancelled': 'Návrh nahrazen novou verzí', 'request.approved': 'Schváleno', 'request.rejected': 'Zamítnuto',
+  'execution.succeeded': 'Úkol vytvořen aplikací', 'execution.denied': 'Vykonání odmítnuto',
   'request.withdrawn': 'Souhlas odvolán', 'request.denied': 'Operace odmítnuta',
 };
 export default async function Approvals() {
   await requireOperatorSession();
   const data = await approvals.list(await headers());
-  return <Screen title="Ke schválení" description="Přesné návrhy soukromých místních úkolů ze syntetických školních zpráv. Vykonávání zatím není připojeno.">
+  return <Screen title="Ke schválení" description="Přesné návrhy soukromých místních úkolů ze syntetických školních zpráv. Automatické běhy zatím nejsou připojené.">
     <Panel title="Návrhy a rozhodnutí">
-      <p className="muted">Všechny neuzavřené žádosti včetně schválených s neodvolaným souhlasem a 100 nejnovějších uzavřených návrhů. Zobrazení samo nepotvrzuje platnost oprávnění.</p>
+      <p className="muted">Všechny neuzavřené žádosti včetně schválených s neodvolaným souhlasem bez dokončeného účinku a 100 nejnovějších uzavřených návrhů. Zobrazení samo nepotvrzuje platnost oprávnění.</p>
       {!data.requests.length && <Placeholder>Žádné návrhy. Zpracování skutečných zpráv ani automatické běhy zatím nejsou připojené.</Placeholder>}
       {data.requests.map(request => <article className="taskItem" key={request.id}>
         <h3>{request.title}</h3>
@@ -27,12 +28,13 @@ export default async function Approvals() {
         <p>Platnost žádosti: {request.expiresAt}. Pověření: {request.grantId}</p>
         <p>{request.decision === 'approved' ? 'Schváleno' : request.decision === 'rejected' ? 'Zamítnuto' : request.cancelledAt ? 'Nahrazeno' : 'Čeká na rozhodnutí'}
           {request.decidedAt && ` (${request.decidedAt})`}{request.withdrawnAt && ' · Souhlas odvolán'}
-          {!request.eligible && ' · Nelze použít'}. Úkol nebyl vytvořen.</p>
+          {!request.eligible && ' · Nelze použít'}.</p>
+        {request.execution ? <p>Úkol vytvořen · {request.execution.completedAt} · Výsledek {request.execution.id}. <a href={`/tasks#task-${request.execution.taskId}`}>Zobrazit úkol</a>. Souhlas již nelze odvolat.</p> : <p>Úkol nebyl vytvořen.</p>}
         {!request.decision && request.eligible && <>
           <ApprovalControl kind="decide" input={{ requestId: request.id, intentHash: request.intentHash, choice: 'approve' }} label="Schválit přesný návrh" />
           <ApprovalControl kind="decide" input={{ requestId: request.id, intentHash: request.intentHash, choice: 'reject' }} label="Zamítnout návrh" />
         </>}
-        {request.decision === 'approved' && !request.withdrawnAt &&
+        {request.decision === 'approved' && !request.withdrawnAt && !request.execution &&
           <ApprovalControl kind="decide" input={{ requestId: request.id, intentHash: request.intentHash, choice: 'withdraw' }} label="Odvolat souhlas" />}
       </article>)}
     </Panel>

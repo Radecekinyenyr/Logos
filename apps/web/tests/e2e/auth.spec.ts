@@ -1,3 +1,5 @@
+import { postgresSchoolTaskExecution } from '../../src/adapters/postgres-school-task-execution';
+import { syntheticExecutor } from '../helpers/synthetic-executor';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
@@ -126,7 +128,11 @@ test('DB revocation denies uncached client RSC navigation', async ({ page }) => 
 });
 
 test('browser session refresh renews the database and cookie expiry together', async ({ page, context }) => {
+  // Complete the initial HTTP session read before aging the fixture. Otherwise
+  // navigation can cancel its renewal response after DB refresh but before Set-Cookie.
+  const initialRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/get-session');
   await logIn(page);
+  await (await initialRead).finished();
   const cookies = await context.cookies();
   const sessionCookie = cookies.find(cookie => cookie.name.endsWith('session_token'));
   expect(Boolean(sessionCookie)).toBe(true);
@@ -332,4 +338,37 @@ test('older sources, individual grants and consents remain manageable beyond 100
   await expect(f.source).toBeVisible();
   await expect(f.source.getByRole('button', { name: 'Odvolat pověření', exact: true })).toBeVisible();
   expect((await pool.query('SELECT "withdrawnAt" FROM "schoolTaskRequest" WHERE id = $1', [approved.id])).rows[0].withdrawnAt).toBeTruthy();
+});
+
+
+test('approved synthetic execution shows its real result, survives retry and retains task after revocation', async ({ page }) => {
+  const f = await approvalFixture(page);
+  await f.request.getByRole('button', { name: 'Schválit přesný návrh' }).click();
+  await expect(f.request.getByRole('button', { name: 'Odvolat souhlas' })).toBeVisible();
+  await expect(f.request).toContainText('Úkol nebyl vytvořen');
+  const intentHash = (await pool.query('SELECT "intentHash" FROM "schoolTaskIntent" WHERE id=$1', [f.id])).rows[0].intentHash as string;
+  // Execute from the isolated test process, never through a hidden web endpoint.
+  const executor = syntheticExecutor(postgresSchoolTaskExecution(pool), {
+    executorId: 'synthetic-browser-harness', ownerId: f.ownerId, grantId: f.grantId, requestId: f.id,
+    purpose: 'create_private_school_task',
+  });
+  const command = { requestId: f.id, intentHash };
+  const receipt = await executor.service.execute(executor.handle, command);
+  expect((await executor.service.execute(executor.handle, command)).taskId).toBe(receipt.taskId);
+  await page.reload();
+  await expect(f.request).toContainText('Úkol vytvořen');
+  await expect(f.request.getByRole('button', { name: 'Odvolat souhlas' })).toHaveCount(0);
+  await f.request.getByRole('link', { name: 'Zobrazit úkol' }).click();
+  const task = page.locator(`[id="task-${receipt.taskId}"]`);
+  await expect(task).toContainText(f.title);
+  await task.locator('summary').click();
+  await expect(task).toContainText('Vytvořeno aplikací na základě pověření a schváleného návrhu');
+  await expect(task).toContainText(f.grantId);
+  await expect(task.locator('script, img')).toHaveCount(0);
+  await page.goto('/approvals');
+  await f.source.getByRole('button', { name: 'Odvolat použití zdroje' }).click();
+  await expect(page.getByRole('heading', { name: f.title, exact: true })).toHaveCount(0);
+  await page.goto('/tasks');
+  await expect(task).toContainText(f.title);
+  expect((await executor.service.execute(executor.handle, command)).outcome).toBe('replayed');
 });

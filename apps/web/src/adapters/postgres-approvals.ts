@@ -1,3 +1,4 @@
+import { schoolTaskTransaction as transaction } from './postgres-school-task-transaction';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import {
@@ -15,30 +16,6 @@ type RequestRow = { id: string; intentHash: string; proposalId: string; revision
 const requestColumns = `i.id, i."intentHash", i."proposalId", i.revision, i."grantId", i."sourceId", i.title,
   to_char(i."dueDate", 'YYYY-MM-DD') AS "dueDate", r.decision, r."decidedAt", r."withdrawnAt", r."cancelledAt", r."expiresAt"`;
 
-/** Every authority mutation locks the same owner row, then reads current facts.
- * Deliberately coarse for this small local scenario. PR 1C must use this lock too.
- * No transaction is held over preparation or other external work.
- */
-async function transaction<T>(pool: Pool, ownerId: string, sessionId: string | null,
-  work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const owner = await client.query('SELECT id FROM "user" WHERE id = $1 AND role = \'admin\' AND banned IS NOT TRUE FOR UPDATE', [ownerId]);
-    if (!owner.rowCount) throw new ApprovalError('forbidden');
-    if (sessionId !== null) {
-      const session = await client.query(`SELECT id FROM "session" WHERE id = $1 AND "userId" = $2
-        AND "expiresAt" > clock_timestamp() FOR SHARE`, [sessionId, ownerId]);
-      if (!session.rowCount) throw new ApprovalError('forbidden');
-    }
-    const result = await work(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally { client.release(); }
-}
 async function now(client: PoolClient): Promise<number> {
   return (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now.getTime();
 }
@@ -99,7 +76,7 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
         const r = (await client.query<RequestRow>(`SELECT ${requestColumns} FROM "schoolTaskRequest" r
           JOIN "schoolTaskIntent" i ON i.id = r.id WHERE r.id = $1 AND r."ownerId" = $2`, [input.requestId, actor.ownerId])).rows[0];
         if (!r) throw new ApprovalError('forbidden');
-        const deny = async (code: 'conflict' | 'authority_expired') => {
+        const deny = async (code: 'conflict' | 'authority_expired' | 'already_executed') => {
           await audit(client, actor.ownerId, r.id, 'request.denied', code);
           return new ApprovalError(code); // Commit the denial, then report it outside the transaction.
         };
@@ -107,6 +84,7 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
         if (input.choice === 'withdraw') {
           if (r.decision !== 'approved') return deny('conflict');
           if (r.withdrawnAt) return;
+          if ((await client.query('SELECT id FROM "schoolTaskExecution" WHERE "requestId" = $1', [r.id])).rowCount) return deny('already_executed');
           await client.query('UPDATE "schoolTaskRequest" SET "withdrawnAt" = clock_timestamp() WHERE id = $1', [r.id]);
           await audit(client, actor.ownerId, r.id, 'request.withdrawn');
           return;
@@ -131,19 +109,20 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
           SELECT id FROM "schoolTaskGrant" WHERE "ownerId" = $1 AND "revokedAt" IS NOT NULL
           ORDER BY "createdAt" DESC, id DESC LIMIT 100))
         ORDER BY "createdAt" DESC, id DESC`, [ownerId]);
-      const rows = await pool.query<RequestRow & { ref: string; version: string; eligible: boolean; visible: boolean }>(`
-        SELECT ${requestColumns}, s.ref, s.version,
+      const rows = await pool.query<RequestRow & { ref: string; version: string; eligible: boolean; visible: boolean; executionId: string | null; taskId: string | null; completedAt: Date | null }>(`
+        SELECT ${requestColumns}, s.ref, s.version, e.id AS "executionId", e."taskId", e."completedAt",
           (s."revokedAt" IS NULL AND s.readable) AS visible,
-          (s."revokedAt" IS NULL AND s.readable AND s."draftAllowed" AND s."createAllowed" AND
+          (e.id IS NULL AND s."revokedAt" IS NULL AND s.readable AND s."draftAllowed" AND s."createAllowed" AND
            g."revokedAt" IS NULL AND g."expiresAt" > clock_timestamp() AND r."expiresAt" > clock_timestamp() AND
            r."cancelledAt" IS NULL AND r."withdrawnAt" IS NULL AND r.decision IS DISTINCT FROM 'rejected') AS eligible
         FROM "schoolTaskRequest" r JOIN "schoolTaskIntent" i ON i.id = r.id
         JOIN "schoolTaskSource" s ON s.id = i."sourceId" JOIN "schoolTaskGrant" g ON g.id = i."grantId"
+        LEFT JOIN "schoolTaskExecution" e ON e."requestId" = r.id
         WHERE r."ownerId" = $1 AND (
-          (r."cancelledAt" IS NULL AND r."withdrawnAt" IS NULL AND r.decision IS DISTINCT FROM 'rejected')
+          (e.id IS NULL AND r."cancelledAt" IS NULL AND r."withdrawnAt" IS NULL AND r.decision IS DISTINCT FROM 'rejected')
           OR r.id IN (
             SELECT h.id FROM "schoolTaskRequest" h JOIN "schoolTaskIntent" hi ON hi.id = h.id
-            WHERE h."ownerId" = $1 AND (h."cancelledAt" IS NOT NULL OR h."withdrawnAt" IS NOT NULL OR h.decision = 'rejected')
+            WHERE h."ownerId" = $1 AND (h."cancelledAt" IS NOT NULL OR h."withdrawnAt" IS NOT NULL OR h.decision = 'rejected' OR EXISTS (SELECT 1 FROM "schoolTaskExecution" he WHERE he."requestId" = h.id))
             ORDER BY hi."createdAt" DESC, hi.id DESC LIMIT 100))
         ORDER BY i."createdAt" DESC, i.id DESC`, [ownerId]);
       // Grants are rendered inside their source card. Include parents of every
@@ -161,7 +140,8 @@ export function postgresApprovalStore(pool: Pool): ApprovalStore {
         sourceRef: r.ref, sourceVersion: r.version, revision: r.revision, grantId: r.grantId,
         decision: r.decision, decidedAt: r.decidedAt?.toISOString() ?? null,
         withdrawnAt: r.withdrawnAt?.toISOString() ?? null, cancelledAt: r.cancelledAt?.toISOString() ?? null,
-        expiresAt: r.expiresAt.toISOString(), eligible: r.eligible }));
+        expiresAt: r.expiresAt.toISOString(), eligible: r.eligible,
+        execution: r.executionId ? { id: r.executionId, taskId: r.taskId!, completedAt: r.completedAt!.toISOString() } : null }));
       return { sources: sources.rows.map(s => ({ id: s.id, ref: s.ref, version: s.version, body: s.readable && !s.revokedAt ? s.body : null, revoked: !!s.revokedAt,
         usable: !s.revokedAt && s.readable && s.draftAllowed && s.createAllowed })),
       grants: grants.rows.map(g => ({ id: g.id, sourceId: g.sourceId, expiresAt: g.expiresAt.toISOString(), revoked: !!g.revokedAt })),

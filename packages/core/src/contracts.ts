@@ -13,10 +13,9 @@ export type ActionRequest = {
 export type AuditEvent = {
   id: string;
   correlationId: string;
-  actorId: string;
   actionRequestId: string | null;
   eventType: string;
   status: 'proposed' | 'denied' | 'approved' | 'started' | 'succeeded' | 'failed';
   createdAt: string;
   sourceRefs: readonly string[];
-};
+} & ({ actorKind: 'user'; actorId: string } | { actorKind: 'application'; actorId: null });

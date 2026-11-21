@@ -5,12 +5,16 @@ export type NormalizedTaskInput = { title: string; dueDate: string | null; idemp
 export type Task = { id: string; title: string; dueDate: string | null; createdAt: string };
 export type TaskCreatedEvent = AuditEvent & {
   taskId: string;
-  eventType: 'task.created';
-  operation: 'tasks.create';
-  status: 'succeeded';
-  authorizationBasis: 'direct_user_command';
-  actionRequestId: null;
-};
+  eventType: 'task.created'; operation: 'tasks.create'; status: 'succeeded';
+} & ({
+  actorKind: 'user'; actorId: string; initiatedBy: 'user';
+  authorizationBasis: 'direct_user_command'; actionRequestId: null; executionId: null;
+} | {
+  actorKind: 'application'; actorId: null; initiatedBy: 'assistant';
+  authorizationBasis: 'delegated_grant'; actionRequestId: string; executionId: string;
+  grantId: string; purpose: 'create_private_school_task'; intentHash: string;
+  source: { id: string; ref: string; version: string };
+});
 
 export class TaskError extends Error {
   constructor(public readonly code: 'invalid_input' | 'forbidden' | 'idempotency_conflict' | 'unavailable') {
@@ -80,4 +84,9 @@ export interface TaskStore {
   create(ownerId: string, input: NormalizedTaskInput): Promise<Task>;
   list(ownerId: string): Promise<Task[]>;
   listAudit(ownerId: string): Promise<TaskCreatedEvent[]>;
+}
+
+/** Preserve the original direct-command fingerprint representation. */
+export function taskInputEncoding(input: TaskDraft): string {
+  return JSON.stringify(['tasks.create', 1, input.title, input.dueDate]);
 }
