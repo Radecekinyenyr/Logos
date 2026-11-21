@@ -1,6 +1,6 @@
 # PR 1B — trvalý záměr a rozhodnutí
 
-Implementováno pro jediný scénář: jedna verze syntetické školní zprávy → návrh vlastního soukromého místního úkolu → ověřené rozhodnutí. Schválení **nevytváří úkol**. Neexistuje background vstup, modelové API, fronta ani vykonávání. Přímé úkoly podle [TASKS.md](TASKS.md) se nemění.
+Implementováno pro jediný scénář: jedna verze syntetické školní zprávy → návrh vlastního soukromého místního úkolu → ověřené rozhodnutí. Schválení **nevytváří úkol**. Neexistuje background vstup, modelové API ani fronta. PR 1C doplňuje pouze interní syntetické [vykonání](EXECUTION.md); schvalovací operace je nespouští. Přímé úkoly podle [TASKS.md](TASKS.md) se nemění.
 
 ## Autoritativní zdroj práv
 
@@ -43,11 +43,11 @@ Audit a záměry mají ochranu proti UPDATE/DELETE/TRUNCATE; rozsah zdroje a gra
 
 Čistá pravidla jsou v `packages/core/src/approvals.ts`; interaktivní autentizace v `application/approvals.ts`; interní koordinace PR 1A a perzistence v `application/school-task-preparation.ts`; SQL v `adapters/postgres-approvals.ts`. V runtime composition je dostupný pouze interaktivní modul s `server-only`. Interní producent nemá HTTP export ani autentizační výjimku pro budoucí worker; dnes se skládá pouze v testech.
 
-Stránka `/approvals` ukazuje přesnou verzi, původní podklad, účel, účinek, termín, publikum, platnost, stav a historii. Obsah se escapuje. Vlastník může udělit/odvolat pověření, odvolat použití zdroje, schválit/zamítnout a odvolat již udělený souhlas. Bez interně registrovaných syntetických zdrojů zůstává přehled prázdný. UI výslovně říká, že úkol nevznikl a vykonávání zatím není připojené.
+Stránka `/approvals` ukazuje přesnou verzi, původní podklad, účel, účinek, termín, publikum, platnost, stav a historii. Obsah se escapuje. Vlastník může udělit/odvolat pověření, odvolat použití zdroje, schválit/zamítnout a odvolat již udělený souhlas. Bez interně registrovaných syntetických zdrojů zůstává přehled prázdný. UI rozlišuje návrh bez účinku a potvrzený výsledek PR 1C; automatické běhy zatím nejsou připojené.
 
-Limit historie nesmí skrýt ovládání aktivních záznamů. Přehled proto vrací všechny neodvolané zdroje a granty a všechny žádosti, které nejsou zamítnuté, nahrazené ani s odvolaným souhlasem. Zahrnuje i schválené žádosti s dosud neodvolaným souhlasem. Expirace ani odvolání souvisejícího zdroje/grantu samy o sobě záznam z tohoto přehledu neodstraňují; stále dostupná revokace či odvolání souhlasu neobnovují jeho použitelnost.
+Limit historie nesmí skrýt ovládání aktivních záznamů. Přehled proto vrací všechny neodvolané zdroje a granty a všechny žádosti, které nejsou zamítnuté, nahrazené ani s odvolaným souhlasem. Zahrnuje i schválené žádosti s dosud neodvolaným souhlasem, pokud ještě nebyl potvrzen účinek. Dokončené žádosti patří do uzavřené historie. Expirace ani odvolání souvisejícího zdroje/grantu samy o sobě záznam z tohoto přehledu neodstraňují; stále dostupná revokace či odvolání souhlasu neobnovují jeho použitelnost.
 
-Ke každému seznamu se přidává nejvýše 100 uzavřených záznamů: odvolané zdroje podle času odvolání a ID; odvolané granty a zamítnuté/nahrazené žádosti či žádosti s odvolaným souhlasem podle času vytvoření a ID. Seznam zdrojů navíc vždy zahrnuje rodiče všech zobrazených grantů a žádostí, aby grant nezmizel z vnořeného UI a návrhu nechyběl podklad. Odvolaný či nečitelný obsah přitom zůstává skrytý. Všechny části výběru jsou omezené na ověřeného vlastníka. Auditní přehled zůstává omezen na 100 nejnovějších událostí. Nejde o úplný prohlížeč historie; počet neuzavřených záznamů nyní není zastropován. Případné budoucí stránkování musí zachovat dostupnost všech těchto záznamů i vazeb.
+Ke každému seznamu se přidává nejvýše 100 uzavřených záznamů: odvolané zdroje podle času odvolání a ID; odvolané granty a zamítnuté/nahrazené žádosti či žádosti s odvolaným souhlasem nebo dokončeným účinkem podle času vytvoření a ID. Seznam zdrojů navíc vždy zahrnuje rodiče všech zobrazených grantů a žádostí, aby grant nezmizel z vnořeného UI a návrhu nechyběl podklad. Odvolaný či nečitelný obsah přitom zůstává skrytý. Všechny části výběru jsou omezené na ověřeného vlastníka. Auditní přehled zůstává omezen na 100 nejnovějších událostí. Nejde o úplný prohlížeč historie; počet neuzavřených záznamů nyní není zastropován. Případné budoucí stránkování musí zachovat dostupnost všech těchto záznamů i vazeb.
 
 ## Migrace, retence a PR 1C
 
@@ -55,7 +55,7 @@ Ke každému seznamu se přidává nejvýše 100 uzavřených záznamů: odvolan
 
 Syntetické záznamy se automaticky nemažou. Omezení zobrazené uzavřené historie není retence. Reálná data a vzdálený provoz vyžadují gates z [SECURITY.md](SECURITY.md) a [AUTHENTICATION.md](AUTHENTICATION.md), včetně otestované obnovy a procesu odstranění dat.
 
-PR 1C musí ve **stejné transakci pod zámkem vlastníka** znovu ověřit aktuální autoritu a neodvolaný souhlas, zajistit nejvýše jeden účinek na logický návrh napříč verzemi/granty, vytvořit úkol, pravdivý task audit a záznam výsledku. `maxEffects = 1` je v PR 1B uložený limit; jeho atomické čerpání zatím není implementované, protože žádný účinek není dostupný. Nesmí volat existující přímou cestu pod falešným `direct_user_command` ani se spoléhat na `eligible` z předchozího čtení. Odvolání souhlasu se pak musí serializovat se zápisem; již potvrzený účinek nebude tvrditelně odvolatelný. Background identita, fronta a obnova běhu patří do dalších kroků.
+PR 1C ve **stejné transakci pod zámkem vlastníka** znovu ověřuje aktuální autoritu a neodvolaný souhlas, zajišťuje nejvýše jeden účinek na logický návrh napříč verzemi/granty a vytváří úkol, pravdivý task audit a výsledek. Neměnný výsledek atomicky čerpá `maxEffects = 1`. Odvolání souhlasu po dokončení vrátí `already_executed` a historický souhlas zachová. Před dokončením funguje i po revokaci/expiraci stejně jako v PR 1B. Přesný algoritmus, nové DB invarianty, retry po nejasném COMMIT a rozsah dostupnosti popisuje [EXECUTION.md](EXECUTION.md).
 
 ## Ověření
 

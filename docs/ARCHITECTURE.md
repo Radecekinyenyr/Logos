@@ -1,6 +1,6 @@
 # LOGOS — technická architektura
 
-**Aktualizováno:** 19. 11. 2026. Cílové hranice a doporučené řešení; implementovaný stav je označen samostatně. [LOGOS.md](../LOGOS.md) určuje produktové požadavky, [INTELLIGENCE.md](INTELLIGENCE.md) rozvádí agentní koncepci a [DECISIONS.md](DECISIONS.md) stav rozhodnutí.
+**Aktualizováno:** 21. 11. 2026. Cílové hranice a doporučené řešení; implementovaný stav je označen samostatně. [LOGOS.md](../LOGOS.md) určuje produktové požadavky, [INTELLIGENCE.md](INTELLIGENCE.md) rozvádí agentní koncepci a [DECISIONS.md](DECISIONS.md) stav rozhodnutí.
 
 ## Architektonický styl
 
@@ -40,7 +40,7 @@ Web i worker vstupují přes ověřené aplikační use cases. Ty koordinují č
 
 PR 1A váže návrh `tasks.draft` na jedno volání místní přípravy a kontroluje rozsah oprávnění před přípravou i po ní. Používá specializaci `ActionIntent` a sdílí s přímým příkazem validaci parametrů úkolu. Jediným volajícím je zatím testovací prostředí.
 
-`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. PR 1B přidává úzké trvalé schvalování syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Schvalování má ověřené operátorské vstupy a UI; producent návrhů je zatím pouze interní syntetická testovací cesta. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
+`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. PR 1B přidává úzké trvalé schvalování syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). PR 1C přidává [atomický místní účinek](EXECUTION.md), dostupný pouze v interní syntetické testovací composition. Produkční runtime identita ani worker tím nevznikají. Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Schvalování má ověřené operátorské vstupy a UI; producent návrhů je zatím pouze interní syntetická testovací cesta. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
 
 ## Datové entity pro první iterace
 

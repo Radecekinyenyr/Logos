@@ -2,7 +2,7 @@
 
 ## Uživatelské chování
 
-Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářním datem. Jedno odeslání formuláře je přímý příkaz, bez druhého schválení. Úkol nemá externí účinky, sdílení ani automatické následky. Seznam zobrazuje posledních 100 úkolů vlastníka a jejich historii vytvoření. Editace, dokončování, mazání, kalendář a automatizace nejsou implementované. PR 1B ukládá a schvaluje syntetické návrhy odděleně, bez vytváření úkolů; viz [APPROVALS.md](APPROVALS.md).
+Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářním datem. Jedno odeslání formuláře je přímý příkaz, bez druhého schválení. Úkol nemá externí účinky, sdílení ani automatické následky. Seznam zobrazuje posledních 100 úkolů vlastníka a jejich historii vytvoření. Editace, dokončování, mazání, kalendář a automatizace nejsou implementované. PR 1B ukládá a schvaluje syntetické návrhy odděleně, bez vytváření úkolů; viz [APPROVALS.md](APPROVALS.md). PR 1C přidává oddělené interní syntetické [vykonání](EXECUTION.md) a pravdivé zobrazení výsledku.
 
 ## Rozhraní a důvěra
 
@@ -18,11 +18,11 @@ Operátor vytvoří vlastní soukromý úkol názvem a volitelným kalendářní
 
 `0002-tasks.sql` přidává `task` a `taskAuditEvent`. `0001-auth.sql`, checksum historie i CLI `auth:migrate` se nemění. Nezavádí se ORM ani další služba.
 
-PostgreSQL transakce vloží úkol pod unikátním `(ownerId, idempotencyKey)` a právě jednu auditní událost. Otisk je SHA256 pevně uspořádaného pole `["tasks.create", 1, title, dueDate]`. Konfliktní souběh čeká na unikátním omezení; následující příkaz v READ COMMITTED načte potvrzeného vítěze. Rozdílný otisk znamená konflikt. Selhání auditu vrátí zpět i úkol. Potvrzení ztracené po COMMIT lze obnovit opakováním stejného příkazu.
+PostgreSQL transakce vloží úkol pod unikátním `(ownerId, idempotencyScope, idempotencyKey)` s pevným scope `direct_user_command` a právě jednu auditní událost. Otisk je SHA256 pevně uspořádaného pole `["tasks.create", 1, title, dueDate]`. Konfliktní souběh čeká na unikátním omezení; následující příkaz v READ COMMITTED načte potvrzeného vítěze. Rozdílný otisk znamená konflikt. Selhání auditu vrátí zpět i úkol. Potvrzení ztracené po COMMIT lze obnovit opakováním stejného příkazu.
 
 Formulář při chybě zachovává klíč i údaje. Nový klíč získá až po potvrzeném úspěchu; reload stránky zahajuje nový formulář. Po nejistém výsledku opakovat stejné údaje, případně nejprve zkontrolovat seznam. Nejde o obecnou deduplikaci obsahu napříč novými formuláři či zařízeními.
 
-Audit obsahuje aktéra, příkaz, serverový čas, korelaci, vazbu na úkol a `succeeded` s `direct_user_command`. `actionRequestId` je NULL; žádný fiktivní souhlas nevzniká. `sourceRefs` je v současném kontraktu prázdné: vstup z formuláře není důkazem původu napsaného obsahu. Budoucí návrhy AI musí zachovat vlastní provenienci nezávisle na pověření k provedení. Text úkolu není duplikován do auditu ani provozních logů.
+Audit obsahuje aktéra, příkaz, serverový čas, korelaci, vazbu na úkol a `succeeded` s `direct_user_command`. `actionRequestId` je NULL; žádný fiktivní souhlas nevzniká. `sourceRefs` je pro přímé příkazy prázdné: vstup z formuláře není důkazem původu napsaného obsahu. Budoucí návrhy AI musí zachovat vlastní provenienci nezávisle na pověření k provedení. Text úkolu není duplikován do auditu ani provozních logů.
 
 Auditní adapter poskytuje zápis pouze uvnitř vytvoření úkolu a čtení vlastníka. DB trigger odmítá UPDATE/DELETE/TRUNCATE auditní tabulky; FK brání smazání navázaného úkolu a uživatele. Správce DB může trigger změnit — nejde o ochranu proti privilegovanému správci ani externí nezměnitelné úložiště. Provozní chyba vrací pevný kód a značku bez původní DB zprávy. Tento modul nezaznamenává každé odmítnutí vstupu ani neúspěšné přihlášení a není obecným bezpečnostním auditem.
 
@@ -51,7 +51,7 @@ První autonomní řez navazuje na zdejší validaci, idempotenci a atomický au
 
 Aplikační služba ověří background identitu, vlastníka, zdroje, rozsah grantu, aktuální policy a případný souhlas přesné verze záměru. Validace a doménový zápis se mohou sdílet s přímým vstupem; původ obsahu a autorizační základ zůstávají oddělené.
 
-Současné `TaskCreatedEvent`, PostgreSQL adapter i CHECK omezení `taskAuditEvent` dovolují pouze `direct_user_command` a nulový `actionRequestId`. Budoucí delegovaný zápis musí rozšířit kontrakt a perzistenci novou migrací při zachování historických záznamů, idempotence a atomického pravdivého auditu. Přidání obecného auditu vedle nepravdivé task události není řešení. Aplikované `0001`/`0002` migrace neměnit.
+Před PR 1C dovolovaly `TaskCreatedEvent`, PostgreSQL adapter i CHECK omezení `taskAuditEvent` pouze `direct_user_command` a nulový `actionRequestId`. PR 1C rozšiřuje audit o diskriminovanou delegovanou větev podle [EXECUTION.md](EXECUTION.md). Nová migrace `0004-school-task-execution.sql` zachovává historické záznamy, idempotenci a atomický pravdivý audit. Přidání obecného auditu vedle nepravdivé task události není řešení. Aplikované `0001`/`0002` migrace neměnit.
 
 Text úkolu a termín mohou být odvozenými osobními daty. Čtení zdroje samo neopravňuje přenést jeho obsah do úkolu; kontrolovat účel, místo uložení a publikum podle [SECURITY.md](SECURITY.md#odvozena-data-a-predavani). Soukromý místní úkol není automaticky povoleným cílem každého přečteného údaje. Výklad relativních termínů musí zachovat zdroj a časový kontext; nynější `dueDate` zůstává kalendářním datem.
 

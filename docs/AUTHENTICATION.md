@@ -48,7 +48,7 @@ Otevři `http://127.0.0.1:3000/login`. HTTP mimo loopback konfigurace odmítne. 
 
 `apps/web/migrations/0001-auth.sql` je vygenerována a ověřena vůči instalované verzi Better Auth. Obsahuje User, Session, Account, Verification a RateLimit včetně unikátních omezení, FK a indexů poskytovatele. Role vlastní aplikace v DB mají mít jen potřebná oprávnění; migrace mohou běžet pod odděleným migračním účtem.
 
-Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql` a `0003-approvals.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
+Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql`, `0003-approvals.sql` a `0004-school-task-execution.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
 
 Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí.
 
@@ -101,3 +101,7 @@ Před reálnými daty či vzdáleným provozem: obnovitelná a ověřená záloh
 Root `overrides` dočasně nahrazuje pouze závislost `minimatch` pod `@typescript-eslint/typescript-estree` verzí 11.0.8 kvůli [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) v lintovacím řetězci. Starší nezasažená řada 3 se nemění. Používaná API `minimatch()`, `Minimatch`, `.match()` a `.pattern` zůstávají dostupná, Node 24/26 je podporovaný; změna je ověřena lintem, typecheckem a buildem. Override odstranit, až typescript-eslint přejde na opravenou řadu sám. Neprovádět automatické `npm audit fix --force` ani nevracet starší auth knihovnu kvůli návrhu na downgrade lintovacího nástroje.
 
 ESLint zůstává na nejnovější řadě 9 podporované peer kontrakty současných Next/React lint pluginů. Přechod na řadu 10 vyžaduje sladit také tyto pluginy; audit výsledného lockfile je čistý.
+
+## Návaznost PR 1C
+
+Interní syntetické vykonání nepoužívá uloženou cookie a není dostupné ve webovém runtime. Stávající operátorské a session guardy platí pro UI a rozhodování. Testovací verifier nenahrazuje budoucí ověření runtime/běhu. Nová migrace mění task conflict target; vyžaduje odpovídající verzi aplikace bez souběhu starého checkoutu. Kontrakt, obnova a ověření jsou v [EXECUTION.md](EXECUTION.md).
