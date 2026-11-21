@@ -55,6 +55,14 @@ PR 1B ukládá přesný budoucí účinek a rozhodnutí bez vytvoření úkolu. 
 
 **Implementační detaily jsou pracovní volby, nikoli další samostatně schválené produktové zásady:** společný zámek řádku vlastníka, jeden logický návrh na verzi syntetického zdroje, monotónní revokace, 24hodinový grant a nejvýše hodinová žádost. Kontrakty, kompromisy a ověření popisuje [APPROVALS.md](APPROVALS.md). Jemnější souběh, více povinností na zdroj a UI znovuotevření zamítnutého návrhu přidávat teprve s konkrétním use case.
 
+## ADR-015 — Atomický místní účinek a oddělený vykonavatel PR 1C
+
+**Stav: Approved — výchozí technický návrh.** Uživatel výslovně schválil implementační plán PR 1C, doplnil požadavek databázových invariantů, minimálních zásahů do PR 1B a bezpečného retry při nejednoznačném COMMIT. Zvolil pouze interní syntetickou dostupnost vykonání a zachování hotového úkolu po revokaci zdroje.
+
+Oddělený ověřený aplikační vstup vykoná přesnou schválenou verzi pod stejným owner lock jako PR 1B. Úkol, výsledek a pravdivé audity sdílejí transakci. Unikátní neměnný výsledek čerpá limit grantu i slot logického návrhu; přímé a delegované klíče mají oddělené namespace. Identický retry obnovuje potvrzený výsledek, není novým účinkem. Historické záměry, rozhodnutí, task audity ani aplikované migrace se nepřepisují.
+
+Konkrétní SQL ochrany, kontrakty a provozní omezení popisuje [EXECUTION.md](EXECUTION.md). Produkční runtime identita a běhy patří do PR 1D, model a iniciativa do PR 1E. Nevzniká obecný framework ani nová provozní služba. Implementační zpřesnění tohoto omezeného kontraktu nejsou schválením dalších produktových funkcí nebo migrace reálných dat.
+
 ## Revizní pravidlo
 
 Rozhodnutí měnit při existujícím problému a s popisem dopadů; verzovat v Gitu. Není dovoleno přiřazovat status 'Approved' pouhému návrhu assistantova technologického stacku.

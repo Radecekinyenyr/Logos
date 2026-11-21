@@ -1,6 +1,6 @@
 # LOGOS — postup implementace a akceptační kritéria
 
-**Aktualizováno:** 19. 11. 2026. Produktové požadavky určuje [LOGOS.md](../LOGOS.md), technickou koncepci [INTELLIGENCE.md](INTELLIGENCE.md). Roadmapa sama není pověřením implementovat další funkce.
+**Aktualizováno:** 21. 11. 2026. Produktové požadavky určuje [LOGOS.md](../LOGOS.md), technickou koncepci [INTELLIGENCE.md](INTELLIGENCE.md). Roadmapa sama není pověřením implementovat další funkce.
 
 ## Doložený implementovaný stav
 
@@ -14,6 +14,7 @@ PR 1A navazuje na specifikaci v0.6 z `144945e`.
 - [x] Testovací a CI infrastruktura; historicky doložené výsledky v [AUTHENTICATION.md](AUTHENTICATION.md) a [TASKS.md](TASKS.md).
 - [x] PR 1A: doménová kontrola delegovaného návrhu z jedné verze syntetické školní zprávy, včetně pravidel použití zdroje a testovací fake implementace. [Kontrakt návrhu](TASKS.md).
 - [x] PR 1B: úzká perzistence syntetického zdroje, grantů, přesných záměrů a rozhodnutí včetně revokací, stabilní identity návrhu a transakčního auditu. [Kontrakt](APPROVALS.md).
+- [x] PR 1C: interní syntetický autorizovaný místní účinek, atomický výsledek a pravdivý audit; bez produkčního vykonavatele. [Kontrakt](EXECUTION.md).
 - [ ] Obecný audit napříč moduly, agentní runtime a worker.
 - [ ] AI chat a modelové adaptéry, OAuth konektory a skutečné automatizace.
 - [ ] Editace/dokončování/mazání úkolů, kalendář a dlouhodobé cíle.

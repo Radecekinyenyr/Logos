@@ -10,7 +10,7 @@ export async function approvalAction(kind: 'grant' | 'revoke' | 'decide', input:
     if (!['grant', 'revoke', 'decide'].includes(kind)) throw new ApprovalError('invalid_input');
     await approvals[kind](await headers(), input);
     revalidatePath('/approvals');
-    return { ok: true, message: 'Změna byla uložena. Žádný úkol nebyl vytvořen.' };
+    return { ok: true, message: 'Změna byla uložena. Tato operace nespouští vytvoření úkolu.' };
   } catch (error) {
     if (error instanceof ApprovalError) {
       const messages = {
@@ -18,6 +18,7 @@ export async function approvalAction(kind: 'grant' | 'revoke' | 'decide', input:
         invalid_input: 'Požadavek není platný. Obnov přehled.',
         conflict: 'Návrh nebo rozhodnutí se změnilo. Obnov přehled.',
         authority_expired: 'Pověření, souhlas nebo právo ke zdroji již neplatí. Obnov přehled.',
+        already_executed: 'Souhlas již nelze odvolat, úkol byl vytvořen. Obnov přehled.',
         unavailable: 'Výsledek uložení se nepodařilo ověřit. Zopakuj stejnou operaci.',
       };
       return { ok: false, message: messages[error.code] };

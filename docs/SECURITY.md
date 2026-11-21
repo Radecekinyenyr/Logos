@@ -1,6 +1,6 @@
 # LOGOS — bezpečnostní hranice a hrozby
 
-**Aktualizováno:** 19. 11. 2026. Invarianty popisují požadované hranice; konkrétní implementovaný rozsah je uveden na konci a v [AUTHENTICATION.md](AUTHENTICATION.md). PR 1B implementuje úzké granty a odvolatelné schválení syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). Agentní vykonávání a obecné schvalování jsou cílový stav, ne hotová ochrana.
+**Aktualizováno:** 21. 11. 2026. Invarianty popisují požadované hranice; konkrétní implementovaný rozsah je uveden na konci a v [AUTHENTICATION.md](AUTHENTICATION.md). PR 1B implementuje úzké granty a odvolatelné schválení syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). Produkční agentní vykonávání a obecné schvalování jsou cílový stav. PR 1C má pouze interní syntetický [vykonavatel místního účinku](EXECUTION.md).
 
 **Základní politika: deny by default.** UI ani model nejsou bezpečnostní autoritou. Kontroly probíhají server-side při každém použití nástroje a bezprostředně před vykonáním externí akce.
 
@@ -94,3 +94,9 @@ Zdroj: Google Gmail scopes https://developers.google.com/workspace/gmail/api/aut
 ## Implementované trvalé rozhodování PR 1B
 
 Aktuální práva syntetického zdroje vlastní serverový DB záznam, nikoli model nebo snapshot v záměru. Revokace zdroje/grantu, rozhodnutí a odvolání souhlasu sdílejí transakční zámek vlastníka a atomický audit. Zamítnutí se váže na stabilní identitu návrhu a nelze obejít novým UUID či grantem. Historické schválení zůstává zachované při odvolání; nevzniká tím žádný task zápis. Přesné hranice a požadavky na PR 1C jsou v [APPROVALS.md](APPROVALS.md).
+
+## Implementovaný místní účinek PR 1C
+
+Oddělená aplikační služba vyžaduje ověřenou interní identitu a pod owner lock znovu ověřuje aktuální autoritu a přesný souhlas. Úkol, neměnný výsledek a oba audity jsou atomické; složené FK, UNIQUE, CHECK a odložené kontroly vynucují vazby a úplnost i v PostgreSQL. Chyba COMMIT neznamená neprovedení; identický retry obnoví potvrzený výsledek i po expiraci či revokaci, bez dalšího účinku. Zákaz účtu blokuje také čtení tohoto potvrzení.
+
+Revokace nezruší již vytvořený soukromý úkol; pozdní odvolání souhlasu se odmítá. Produkční composition, worker a runtime autentizace nejsou přidány. Testovací identita není produkční bezpečnostní mechanismus. Podrobnosti, zámky, časová hranice a provozní omezení jsou v [EXECUTION.md](EXECUTION.md).

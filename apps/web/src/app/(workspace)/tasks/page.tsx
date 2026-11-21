@@ -15,11 +15,12 @@ export default async function Tasks() {
       {items.length === 0 && <Placeholder>Zatím nemáš žádné úkoly.</Placeholder>}
       <ul className="taskList">{items.map(item => {
         const audit = auditByTask.get(item.id);
-        return <li key={item.id} className="taskItem">
+        return <li id={`task-${item.id}`} key={item.id} className="taskItem">
           <strong>{item.title}</strong>
           <p className="muted">{item.dueDate ? <>Termín: <time dateTime={item.dueDate}>{item.dueDate.split('-').reverse().join('. ')}</time></> : 'Bez termínu'}</p>
           {audit && <details><summary>Historie úkolu</summary>
-            <p className="muted">Vytvořeno přímým příkazem uživatele · <time dateTime={audit.createdAt}>{audit.createdAt.replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC')}</time></p>
+            <p className="muted">{audit.authorizationBasis === 'direct_user_command' ? 'Vytvořeno přímým příkazem uživatele' : 'Vytvořeno aplikací na základě pověření a schváleného návrhu'} · <time dateTime={audit.createdAt}>{audit.createdAt.replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC')}</time></p>
+            {audit.authorizationBasis === 'delegated_grant' && <p className="muted">Zdroj: {audit.source.ref} · verze {audit.source.version} · Pověření: {audit.grantId} · Žádost: {audit.actionRequestId} · Výsledek: {audit.executionId}</p>}
           </details>}
         </li>;
       })}</ul>
