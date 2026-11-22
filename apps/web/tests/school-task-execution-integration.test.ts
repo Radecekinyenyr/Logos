@@ -1,10 +1,13 @@
+import { postgresRuntimeControls } from '../src/adapters/postgres-runtime-controls';
+import { postgresSchoolTaskRun } from '../src/adapters/postgres-school-task-run';
+import { createSchoolTaskExecution } from '../src/application/school-task-execution';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { Pool, PoolClient } from 'pg';
 import { ApprovalError, schoolTaskIntentEncoding, type SchoolTaskCreateIntent } from '@logos/core';
-import { createAuthDatabase } from './helpers/auth-database';
-import { syntheticExecutor } from './helpers/synthetic-executor';
+import { createRuntimeDatabase } from './helpers/runtime-database';
+import { authenticatedExecutor, attachRequest } from './helpers/runtime-fixtures';
 import { postgresApprovalStore, postgresSchoolTaskPreparation } from '../src/adapters/postgres-approvals';
 import { postgresSchoolTaskExecution } from '../src/adapters/postgres-school-task-execution';
 import { postgresTaskStore } from '../src/adapters/postgres-tasks';
@@ -12,11 +15,11 @@ import { createSchoolTaskPreparation } from '../src/application/school-task-prep
 
 const failure = (code: string) => (e: unknown) => e instanceof ApprovalError && e.code === code;
 describe('atomic delegated school task effects', { concurrency: false }, () => {
-  let db: Awaited<ReturnType<typeof createAuthDatabase>>;
+  let db: Awaited<ReturnType<typeof createRuntimeDatabase>>;
   let ownerId: string;
   let sessionId: string;
   before(async () => {
-    db = await createAuthDatabase();
+    db = await createRuntimeDatabase();
     ownerId = randomUUID(); sessionId = randomUUID();
     await db.pool.query(`INSERT INTO "user" (id, name, email, "emailVerified", role) VALUES ($1,'Synthetic','effect@example.invalid',false,'admin')`, [ownerId]);
     await db.pool.query(`INSERT INTO "session" (id, token, "userId", "expiresAt", "updatedAt") VALUES ($1,$2,$3,clock_timestamp()+interval '1 day',clock_timestamp())`, [sessionId, randomUUID(), ownerId]);
@@ -47,8 +50,9 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     const row = (await db.pool.query('SELECT "intentHash", "proposalId" FROM "schoolTaskIntent" WHERE id=$1', [requestId])).rows[0];
     const command = { requestId, intentHash: row.intentHash as string };
     if (options.approve !== false) await approvals.decide(actor(), { ...command, choice: 'approve' });
-    const identity = { executorId: 'synthetic-test-harness', ownerId, grantId, requestId, purpose: 'create_private_school_task' as const };
-    const f = syntheticExecutor(postgresSchoolTaskExecution(db.pool), identity);
+    const runId=await attachRequest(db,requestId);
+    const identity = { runId, executorId: db.workerLogin, ownerId, grantId, requestId, purpose: 'create_private_school_task' as const };
+    const f = authenticatedExecutor(postgresSchoolTaskExecution(db.worker,db.workerLogin), identity,db);
     return { ...f, identity, sourceId, grantId, command, proposalId: row.proposalId as string, approvals,
       execute: () => f.service.execute(f.handle, command) };
   }
@@ -77,7 +81,7 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     assert.equal(results.filter(r => r.outcome === 'created').length, 1);
     assert.equal(new Set(results.map(r => r.taskId)).size, 1);
     assert.deepEqual(await counts(f.command.requestId), one);
-    const restarted = syntheticExecutor(postgresSchoolTaskExecution(db.pool), f.identity);
+    const restarted = authenticatedExecutor(postgresSchoolTaskExecution(db.worker,db.workerLogin), f.identity,db);
     const replay = await restarted.service.execute(restarted.handle, f.command);
     assert.deepEqual(replay, { ...results[0], outcome: 'replayed' });
     const audit = (await postgresTaskStore(db.pool).listAudit(ownerId)).find(e => e.taskId === replay.taskId)!;
@@ -186,10 +190,11 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
   });
   test('each failed write rolls back task, limit and both audits, then identical retry succeeds', async t => {
     t.mock.method(console, 'error', () => {});
-    for (const table of ['task', 'schoolTaskExecution', 'taskAuditEvent', 'authorityAuditEvent']) {
-      const f = await fixture();
+    for (const table of ['task', 'schoolTaskExecution', 'taskAuditEvent', 'authorityAuditEvent', 'schoolTaskRunBinding', 'runtimeAttempt', 'runtimeRun', 'runtimeAuditEvent']) {
+      const f = await fixture(); await f.claim();
+      const event = ['schoolTaskRunBinding','runtimeAttempt','runtimeRun'].includes(table) ? 'UPDATE' : 'INSERT';
       await db.pool.query(`CREATE OR REPLACE FUNCTION fail_effect_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END; $$`);
-      await db.pool.query(`CREATE TRIGGER fail_effect_test BEFORE INSERT ON "${table}" FOR EACH ROW EXECUTE FUNCTION fail_effect_test()`);
+      await db.pool.query(`CREATE TRIGGER fail_effect_test BEFORE ${event} ON "${table}" FOR EACH ROW EXECUTE FUNCTION fail_effect_test()`);
       try { await assert.rejects(f.execute(), failure('unavailable')); }
       finally { await db.pool.query(`DROP TRIGGER fail_effect_test ON "${table}"`); }
       assert.deepEqual(await counts(f.command.requestId), zero);
@@ -202,14 +207,14 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     const f = await fixture({ requestTTL: '1 second' });
     let lost = false;
     const uncertainPool = { async connect() {
-      const client = await db.pool.connect();
+      const client = await db.worker.connect();
       return { query: async (text: string, values?: unknown[]) => {
         const result = await client.query(text, values);
         if (text === 'COMMIT' && !lost) { lost = true; throw new Error('synthetic connection lost after commit'); }
         return result;
       }, release: () => client.release() };
     } } as unknown as Pool;
-    const uncertain = syntheticExecutor(postgresSchoolTaskExecution(uncertainPool), f.identity);
+    const uncertain = authenticatedExecutor(postgresSchoolTaskExecution(uncertainPool,db.workerLogin), f.identity,db);
     await assert.rejects(uncertain.service.execute(uncertain.handle, f.command), failure('unavailable'));
     assert.deepEqual(await counts(f.command.requestId), one);
     await f.approvals.revoke(actor(), 'grant', f.grantId);
@@ -219,7 +224,7 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     assert.ok(receipts.every(r => r.outcome === 'replayed'));
     assert.equal(new Set(receipts.map(r => r.executionId)).size, 1);
     assert.deepEqual(await counts(f.command.requestId), one);
-    const bad = syntheticExecutor(postgresSchoolTaskExecution(db.pool), { ...f.identity, ownerId: randomUUID() });
+    const bad = authenticatedExecutor(postgresSchoolTaskExecution(db.worker,db.workerLogin), { ...f.identity, ownerId: randomUUID() },db);
     await assert.rejects(bad.service.execute(bad.handle, f.command), failure('forbidden'));
     await assert.rejects(f.service.execute(f.handle, { ...f.command, intentHash: '0'.repeat(64) }), failure('conflict'));
   });
@@ -240,22 +245,23 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     const f = await fixture();
     const other = await fixture();
     async function invalidExecution(change: Record<string, string>, pattern: RegExp) {
-      const client = await db.pool.connect();
+      const claim=await f.claim();
+      const client = await db.worker.connect();
       const taskId = randomUUID();
       try {
         await client.query('BEGIN');
         await client.query(`INSERT INTO task (id,"ownerId",title,"idempotencyKey","inputHash","idempotencyScope") VALUES ($1,$2,'synthetic',$3,$4,'school_task_proposal')`, [taskId, ownerId, f.proposalId, 'a'.repeat(64)]);
-        const row = { id: randomUUID(), ownerId, sourceId: f.sourceId, proposalId: f.proposalId, grantId: f.grantId, requestId: f.command.requestId, taskId, ...change };
+        const row = { id: randomUUID(), ownerId, sourceId: f.sourceId, proposalId: f.proposalId, grantId: f.grantId, requestId: f.command.requestId, taskId, runId:claim.runId, generation:claim.generation, ...change };
         await assert.rejects(async () => {
-          await client.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId") VALUES ($1,$2,$3,$4,$5,$6,$7,'synthetic-test-harness')`, Object.values(row));
+          await client.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId","runId",generation) VALUES ($1,$2,$3,$4,$5,$6,$7,session_user,$8,$9)`, Object.values(row));
           await client.query('COMMIT');
         }, pattern);
       } finally { await client.query('ROLLBACK'); client.release(); }
     }
-    await invalidExecution({ sourceId: other.sourceId }, /foreign key/);
+    await invalidExecution({ sourceId: other.sourceId }, /live runtime fence/);
     await invalidExecution({ proposalId: other.proposalId }, /foreign key/);
-    await invalidExecution({ grantId: other.grantId }, /foreign key/);
-    await invalidExecution({ requestId: other.command.requestId }, /foreign key/);
+    await invalidExecution({ grantId: other.grantId }, /live runtime fence/);
+    await invalidExecution({ requestId: other.command.requestId }, /live runtime fence/);
     await invalidExecution({}, /Incomplete delegated task effect/);
     const result = await f.execute();
     for (const [basis, kind, actorValue, requestValue, executionValue] of [
@@ -294,13 +300,13 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     t.mock.method(console, 'error', () => {});
     const f = await fixture();
     const uncertainPool = { async connect() {
-      const client = await db.pool.connect();
+      const client = await db.worker.connect();
       return { query: (text: string, values?: unknown[]) => {
         if (text === 'COMMIT') throw new Error('synthetic loss before commit');
         return client.query(text, values);
       }, release: () => client.release() };
     } } as unknown as Pool;
-    const uncertain = syntheticExecutor(postgresSchoolTaskExecution(uncertainPool), f.identity);
+    const uncertain = authenticatedExecutor(postgresSchoolTaskExecution(uncertainPool,db.workerLogin), f.identity,db);
     await assert.rejects(uncertain.service.execute(uncertain.handle, f.command), failure('unavailable'));
     assert.deepEqual(await counts(f.command.requestId), zero);
     assert.equal((await f.execute()).outcome, 'created');
@@ -317,7 +323,7 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     const receipt = await f.execute();
     const otherOwner = randomUUID();
     await db.pool.query(`INSERT INTO "user" (id,name,email,"emailVerified",role) VALUES ($1,'Synthetic',$2,false,'admin')`, [otherOwner, `${otherOwner}@example.invalid`]);
-    const other = syntheticExecutor(postgresSchoolTaskExecution(db.pool), { ...f.identity, ownerId: otherOwner });
+    const other = authenticatedExecutor(postgresSchoolTaskExecution(db.worker,db.workerLogin), { ...f.identity, ownerId: otherOwner },db);
     await assert.rejects(other.service.execute(other.handle, f.command), failure('forbidden'));
     const store = postgresTaskStore(db.pool);
     assert.ok(!(await store.list(otherOwner)).some(t => t.id === receipt.taskId));
@@ -326,9 +332,11 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     // Owner isolation is also enforced by the result -> task composite FK.
     const ownTask = await store.create(otherOwner, { title: 'Other own task', dueDate: null, idempotencyKey: randomUUID() });
     const pending = await fixture();
-    await assert.rejects(db.pool.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId")
-      VALUES ($1,$2,$3,$4,$5,$6,$7,'synthetic-test-harness')`,
-    [randomUUID(),ownerId,pending.sourceId,pending.proposalId,pending.grantId,pending.command.requestId,ownTask.id]), /foreign key/);
+    const pendingClaim=await pending.claim();
+    await assert.rejects(db.worker.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId","runId",generation)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,session_user,$8,$9)`,
+    [randomUUID(),ownerId,pending.sourceId,pending.proposalId,pending.grantId,pending.command.requestId,ownTask.id,pendingClaim.runId,pendingClaim.generation]), /foreign key/);
+    await pending.execute();
   });
   test('completed proposal cannot be regenerated with a new grant or a different title', async () => {
     const f = await fixture(); await f.execute();
@@ -363,7 +371,7 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
     for (const corruption of ['title', 'scope', 'task-audit-request', 'authority-subject', 'missing-task-audit', 'missing-authority-audit']) {
       const f = await fixture();
       const corruptPool = { async connect() {
-        const client = await db.pool.connect();
+        const client = await db.worker.connect();
         return { query: (text: string, values?: unknown[]) => {
           const args = values?.slice();
           if (text.startsWith('INSERT INTO "task"') && corruption === 'title') args![2] = 'Different from approved intent';
@@ -375,7 +383,7 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
           return client.query(text, args);
         }, release: () => client.release() };
       } } as unknown as Pool;
-      const corrupt = syntheticExecutor(postgresSchoolTaskExecution(corruptPool), f.identity);
+      const corrupt = authenticatedExecutor(postgresSchoolTaskExecution(corruptPool,db.workerLogin), f.identity,db);
       await assert.rejects(corrupt.service.execute(corrupt.handle, f.command), failure('unavailable'), corruption);
       assert.deepEqual(await counts(f.command.requestId), zero, corruption);
       assert.equal((await f.execute()).outcome, 'created');
@@ -388,9 +396,11 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
       if (state === 'rejected') await f.approvals.decide(actor(), { ...f.command, choice: 'reject' });
       if (state === 'withdrawn') await f.approvals.decide(actor(), { ...f.command, choice: 'withdraw' });
       if (state === 'source' || state === 'grant') await f.approvals.revoke(actor(), state, state === 'source' ? f.sourceId : f.grantId);
-      await assert.rejects(db.pool.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId")
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'synthetic-test-harness')`,
-      [randomUUID(),ownerId,f.sourceId,f.proposalId,f.grantId,f.command.requestId,randomUUID()]), /Execution authority is not valid/);
+      const live=await f.claim();
+      await assert.rejects(db.worker.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId","runId",generation)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,session_user,$8,$9)`,
+      [randomUUID(),ownerId,f.sourceId,f.proposalId,f.grantId,f.command.requestId,randomUUID(),live.runId,live.generation]), /Execution authority is not valid/);
+      await assert.rejects(f.execute(),failure('authority_expired'));
       assert.deepEqual(await counts(f.command.requestId), zero);
     }
   });
@@ -412,15 +422,59 @@ describe('atomic delegated school task effects', { concurrency: false }, () => {
         VALUES ($1,$2,$3,$4,$5,1,$6,$7)`,[requestId,ownerId,sourceId,proposalId,grantId,intent.parameters.title,intentHash]);
       await db.pool.query(`INSERT INTO "schoolTaskRequest" (id,"ownerId","expiresAt",decision,"decidedAt")
         VALUES ($1,$2,clock_timestamp()+interval '1 hour','approved',clock_timestamp())`,[requestId,ownerId]);
-      const executor = syntheticExecutor(postgresSchoolTaskExecution(db.pool), {
+      const executor = authenticatedExecutor(postgresSchoolTaskExecution(db.worker,db.workerLogin), {
         executorId:'synthetic-test-harness',ownerId,grantId,requestId,purpose:'create_private_school_task',
-      });
+      },db);
+      const live=await executor.claim();
+      await assert.rejects(db.worker.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId","runId",generation)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,session_user,$8,$9)`,
+      [randomUUID(),ownerId,sourceId,proposalId,grantId,requestId,randomUUID(),live.runId,live.generation]), /Execution authority is not valid/);
       await assert.rejects(executor.service.execute(executor.handle,{requestId,intentHash}),failure('authority_expired'));
-      await assert.rejects(db.pool.query(`INSERT INTO "schoolTaskExecution" (id,"ownerId","sourceId","proposalId","grantId","requestId","taskId","executorId")
-        VALUES ($1,$2,$3,$4,$5,$6,$7,'synthetic-test-harness')`,
-      [randomUUID(),ownerId,sourceId,proposalId,grantId,requestId,randomUUID()]), /Execution authority is not valid/);
       assert.deepEqual(await counts(requestId),zero);
     }
+  });
+
+  test('runtime cancel wins before the effect lock, and late cancel reports the committed effect',async()=> {
+    const controls=postgresRuntimeControls(db.web);
+    for(const effectFirst of [false,true]) {
+      const f=await fixture(),claim=await f.claim();
+      const runs=postgresSchoolTaskRun(db.worker,db.workerLogin);
+      const service=createSchoolTaskExecution({store:postgresSchoolTaskExecution(db.worker,db.workerLogin),authenticateInvocation:runs.authenticateInvocation});
+      const blocker=await db.pool.connect();
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query(`LOCK TABLE "${effectFirst?'taskAuditEvent':'runtimeAuditEvent'}" IN ACCESS EXCLUSIVE MODE`);
+        if(effectFirst) {
+          const executing=service.execute(claim,f.command);await waitBlocked(blocker);
+          const cancelling=controls.control(actor(),claim.runId,'cancel');
+          await blocker.query('COMMIT');await executing;
+          assert.equal(await cancelling,'already_completed');assert.deepEqual(await counts(f.command.requestId),one);
+        } else {
+          const cancelling=controls.control(actor(),claim.runId,'cancel');await waitBlocked(blocker);
+          const executing=assert.rejects(service.execute(claim,f.command),failure('forbidden'));
+          await blocker.query('COMMIT');await cancelling;await executing;
+          assert.deepEqual(await counts(f.command.requestId),zero);
+          assert.equal((await db.pool.query('SELECT state FROM "runtimeRun" WHERE id=$1',[claim.runId])).rows[0].state,'cancelled');
+        }
+      }finally{await blocker.query('ROLLBACK');blocker.release();}
+    }
+  });
+  test('lease expiry while the audit is blocked rolls back the runtime checkpoint and all effects',async()=> {
+    const f=await fixture(),claim=await f.claim();
+    const blocker=await db.pool.connect();
+    try {
+      // The bounded attempt is five seconds; start the audit wait with <3s left,
+      // then cross that boundary within the independent 4s statement timeout.
+      await db.pool.query('SELECT pg_sleep(2.5)');
+      await blocker.query('BEGIN');await blocker.query('LOCK TABLE "taskAuditEvent" IN ACCESS EXCLUSIVE MODE');
+      const pending=assert.rejects(f.execute(),failure('authority_expired'));
+      await waitBlocked(blocker);
+      await blocker.query('SELECT pg_sleep(GREATEST(0,EXTRACT(epoch FROM ("leaseUntil"-clock_timestamp())))+0.05) FROM "runtimeRun" WHERE id=$1',[claim.runId]);
+      await blocker.query('COMMIT');await pending;
+      assert.deepEqual(await counts(f.command.requestId),zero);
+      assert.equal((await db.pool.query('SELECT state FROM "runtimeRun" WHERE id=$1',[claim.runId])).rows[0].state,'failed');
+      assert.equal((await db.pool.query('SELECT "executionId" FROM "schoolTaskRunBinding" WHERE "runId"=$1',[claim.runId])).rows[0].executionId,null);
+    }finally{await blocker.query('ROLLBACK');blocker.release();}
   });
 
 });

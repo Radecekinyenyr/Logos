@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
 
-const migrationFiles = ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql'] as const;
+const migrationFiles = ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql'] as const;
 const authTables = ['user', 'session', 'account', 'verification', 'rateLimit'];
 
 /**
@@ -49,7 +49,9 @@ export async function applyMigrations(pool: Pool): Promise<string[]> {
     const applied: string[] = [];
     for (const migration of migrations) {
       if (history.rows.some(row => row.name === migration.name)) continue;
-      await client.query(migration.sql);
+      const schema = (await client.query<{ schema: string }>('SELECT current_schema() AS schema')).rows[0].schema;
+      const quotedSchema = '"' + schema.replaceAll('"', '""') + '"';
+      await client.query(migration.sql.replaceAll('__LOGOS_SCHEMA__', quotedSchema));
       await client.query('INSERT INTO "logosAuthMigration" ("name", "checksum") VALUES ($1, $2)',
         [migration.name, migration.checksum]);
       applied.push(migration.name);

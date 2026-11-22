@@ -1,5 +1,5 @@
 import { postgresSchoolTaskExecution } from '../../src/adapters/postgres-school-task-execution';
-import { syntheticExecutor } from '../helpers/synthetic-executor';
+import { authenticatedExecutor, attachRequest } from '../helpers/runtime-fixtures';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
@@ -7,9 +7,10 @@ import { Pool } from 'pg';
 import { createSchoolTaskPreparation } from '../../src/application/school-task-preparation';
 import { postgresApprovalStore, postgresSchoolTaskPreparation } from '../../src/adapters/postgres-approvals';
 
-interface TestState { email: string; password: string; databaseUrl: string }
+interface TestState { email: string; password: string; databaseUrl: string; workerDatabaseUrl:string; workerLogin:string }
 let state: TestState;
 let pool: Pool;
+let worker:Pool;
 
 test.beforeAll(async () => {
   const stateFile = process.env.LOGOS_E2E_STATE;
@@ -23,6 +24,7 @@ test.beforeAll(async () => {
     throw new Error('Browser tests require their own local test database schema.');
   }
   pool = new Pool({ connectionString: state.databaseUrl, max: 1 });
+  worker=new Pool({connectionString:state.workerDatabaseUrl,max:4});
 });
 
 test.beforeEach(async () => {
@@ -31,7 +33,7 @@ test.beforeEach(async () => {
   await pool.query('DELETE FROM "rateLimit"');
 });
 
-test.afterAll(async () => { await pool?.end(); });
+test.afterAll(async () => { await worker?.end(); await pool?.end(); });
 
 async function logIn(page: Page) {
   await page.goto('/login');
@@ -348,10 +350,10 @@ test('approved synthetic execution shows its real result, survives retry and ret
   await expect(f.request).toContainText('Úkol nebyl vytvořen');
   const intentHash = (await pool.query('SELECT "intentHash" FROM "schoolTaskIntent" WHERE id=$1', [f.id])).rows[0].intentHash as string;
   // Execute from the isolated test process, never through a hidden web endpoint.
-  const executor = syntheticExecutor(postgresSchoolTaskExecution(pool), {
+  const executor = authenticatedExecutor(postgresSchoolTaskExecution(worker,state.workerLogin), {
     executorId: 'synthetic-browser-harness', ownerId: f.ownerId, grantId: f.grantId, requestId: f.id,
     purpose: 'create_private_school_task',
-  });
+  },{pool,worker,workerLogin:state.workerLogin});
   const command = { requestId: f.id, intentHash };
   const receipt = await executor.service.execute(executor.handle, command);
   expect((await executor.service.execute(executor.handle, command)).taskId).toBe(receipt.taskId);
@@ -371,4 +373,23 @@ test('approved synthetic execution shows its real result, survives retry and ret
   await page.goto('/tasks');
   await expect(task).toContainText(f.title);
   expect((await executor.service.execute(executor.handle, command)).outcome).toBe('replayed');
+});
+
+test('runtime controls remain visible, pause/resume preserve the request and logout leaves it active',async({page})=> {
+  const f=await approvalFixture(page);
+  const runId=await attachRequest({pool,worker,workerLogin:state.workerLogin},f.id);
+  await page.reload();
+  const card=page.locator(`[data-run-id="${runId}"]`);
+  await expect(card).toContainText('Ve frontě');
+  await card.getByRole('button',{name:'Pozastavit běh'}).click();
+  await expect(card).toContainText('Pozastaveno');
+  await card.getByRole('button',{name:'Pokračovat v běhu'}).click();
+  await expect(card).toContainText('Ve frontě');
+  await page.getByRole('button',{name:'Odhlásit se',exact:true}).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await pool.query('SELECT state FROM "runtimeRun" WHERE id=$1',[runId])).rows[0].state).toBe('queued');
+  await logIn(page);await page.goto('/approvals');
+  await card.getByRole('button',{name:'Zrušit běh'}).click();
+  await expect(card).toContainText('Zrušeno');
+  await expect(card.getByRole('button')).toHaveCount(0);
 });

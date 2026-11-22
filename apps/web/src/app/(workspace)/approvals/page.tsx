@@ -1,3 +1,5 @@
+import { runtimeControls } from '@/lib/runtime-controls';
+import { RuntimeControl } from '@/components/runtime-control';
 import { randomUUID } from 'node:crypto';
 import { headers } from 'next/headers';
 import { requireOperatorSession } from '@/lib/session';
@@ -15,10 +17,24 @@ const eventLabels: Record<string, string> = {
 export default async function Approvals() {
   await requireOperatorSession();
   const data = await approvals.list(await headers());
-  return <Screen title="Ke schválení" description="Přesné návrhy soukromých místních úkolů ze syntetických školních zpráv. Automatické běhy zatím nejsou připojené.">
+  const runs = await runtimeControls.list(await headers());
+  const stateLabels = {queued:"Ve frontě",running:"Probíhá",waiting:"Čeká na schválení",paused:"Pozastaveno",succeeded:"Dokončeno",failed:"Zastaveno",cancelled:"Zrušeno"};
+  return <Screen title="Ke schválení" description="Přesné návrhy soukromých místních úkolů ze syntetických školních zpráv. Schválení umožní připojenému běhu pokračovat.">
+    <Panel title="Autonomní běhy">
+      <p>Odhlášení ukončí jen přihlášení; povolené běhy pokračují. Pozastavení a zrušení zastaví další práci. Již vytvořený úkol zůstane zachován.</p>
+      <p className="muted">Všechny aktivní běhy a nejvýše 100 uzavřených. Pozastavení neprodlužuje platnost pověření ani běhu.</p>
+      {!runs.length && <Placeholder>Žádné běhy.</Placeholder>}
+      {runs.map(run=><article className="taskItem" key={run.id} data-run-id={run.id}>
+        <h3>{stateLabels[run.state]}</h3><p>Běh {run.id} · nejdéle do {run.deadlineAt}</p>
+        {!['succeeded','failed','cancelled'].includes(run.state) && <>
+          <RuntimeControl runId={run.id} action={run.state==='paused'?'resume':'pause'} label={run.state==='paused'?'Pokračovat v běhu':'Pozastavit běh'} />
+          <RuntimeControl runId={run.id} action="cancel" label="Zrušit běh" />
+        </>}
+      </article>)}
+    </Panel>
     <Panel title="Návrhy a rozhodnutí">
       <p className="muted">Všechny neuzavřené žádosti včetně schválených s neodvolaným souhlasem bez dokončeného účinku a 100 nejnovějších uzavřených návrhů. Zobrazení samo nepotvrzuje platnost oprávnění.</p>
-      {!data.requests.length && <Placeholder>Žádné návrhy. Zpracování skutečných zpráv ani automatické běhy zatím nejsou připojené.</Placeholder>}
+      {!data.requests.length && <Placeholder>Žádné návrhy. Zpracování skutečných zpráv zatím není připojené.</Placeholder>}
       {data.requests.map(request => <article className="taskItem" key={request.id}>
         <h3>{request.title}</h3>
         <p>Termín: {request.dueDate ?? 'neuveden'} · Verze návrhu: {request.revision}</p>

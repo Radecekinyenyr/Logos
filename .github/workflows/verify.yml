@@ -38,7 +38,10 @@ jobs:
       - run: npm test
       - run: npm run auth:migrate -w @logos/web
       - run: npm run auth:migrate -w @logos/web
+      - run: npm run worker:build -w @logos/web
       - run: npm run test:integration
+        env:
+          LOGOS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build

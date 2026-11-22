@@ -3,6 +3,7 @@
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { ApprovalError } from '@logos/core';
+import { runtimeControls } from '@/lib/runtime-controls';
 import { approvals } from '@/lib/approvals';
 
 export async function approvalAction(kind: 'grant' | 'revoke' | 'decide', input: unknown): Promise<{ ok: boolean; message: string }> {
@@ -10,7 +11,7 @@ export async function approvalAction(kind: 'grant' | 'revoke' | 'decide', input:
     if (!['grant', 'revoke', 'decide'].includes(kind)) throw new ApprovalError('invalid_input');
     await approvals[kind](await headers(), input);
     revalidatePath('/approvals');
-    return { ok: true, message: 'Změna byla uložena. Tato operace nespouští vytvoření úkolu.' };
+    return { ok: true, message: 'Změna byla uložena. Schválení umožní připojenému běhu pokračovat k vytvoření úkolu.' };
   } catch (error) {
     if (error instanceof ApprovalError) {
       const messages = {
@@ -25,5 +26,16 @@ export async function approvalAction(kind: 'grant' | 'revoke' | 'decide', input:
     }
     console.error('[approvals] action_failed');
     return { ok: false, message: 'Výsledek uložení se nepodařilo ověřit. Zopakuj stejnou operaci.' };
+  }
+}
+
+export async function runtimeAction(input: unknown): Promise<{ok:boolean;message:string}> {
+  try {
+    const result=await runtimeControls.control(await headers(),input);
+    revalidatePath('/approvals');
+    return {ok:true,message:result==='already_completed'?'Běh již dokončil úkol. Zrušení nevrací potvrzený účinek.':'Stav běhu byl uložen.'};
+  } catch (error) {
+    return {ok:false,message:error instanceof ApprovalError && error.code==='forbidden'
+      ?'K této operaci nemáš přístup. Přihlas se znovu.':'Výsledek změny se nepodařilo ověřit. Obnov přehled.'};
   }
 }
