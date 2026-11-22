@@ -1,8 +1,8 @@
 # PR 1D — revize plánu společného autonomního runtime
 
-**Stav: návrh k revizi, není implementováno. Aktualizováno: 21. 11. 2026.** Nahrazuje předchozí plán se scénářově specifickou frontou. Podkladem je ověřený `origin/main` na `e4e3423087350f5dc53ea14a60262c3c9902e681` (PR 1C), [produktová specifikace](../LOGOS.md), [inteligentní vrstva](INTELLIGENCE.md), [architektura](ARCHITECTURE.md), [bezpečnost](SECURITY.md) a [ADR](DECISIONS.md). Toto zadání realizuje pouze dokumentaci; kód, migrace, závislosti ani nasazení nemění.
+**Stav: implementováno na pracovní větvi, čeká na nezávislou revizi. Aktualizováno: 22. 11. 2026.** Schválený plán z PR #8 byl podkladem implementace. Níže je zachován jeho návrhový popis a akceptační matice; aktuální kontrakt, bezpečná upřesnění a provozní postup jsou v [RUNTIME.md](RUNTIME.md), doložené výsledky a zbývající omezení v [PR1D_REVIEW.md](PR1D_REVIEW.md). Žádná běžná databáze nebyla migrována a služba není nasazena.
 
-## 1. Závěr a ověřený současný stav
+## 1. Závěr a ověřený výchozí stav před PR 1D
 
 **Doporučení: malé společné runtime jádro s jedním školním adaptérem.** Společné jsou životní cyklus, fronta, vlastnictví, pokusy, rozpočty, čekání a historie. Konkrétní grant, zdroj, příprava, schválení a účinek zůstávají v doménovém adaptéru s relačními FK. Nepřenášet školní omezení do univerzální policy ani neukládat autoritu jako libovolný JSON.
 
@@ -196,4 +196,4 @@ Jeden větší PR je nadále obhajitelný: jádro, binding a místní transakčn
 
 **PR 1D:** společný runtime, skutečná interní identita, fronta/lease/fencing/limity/obnova a ovládání; jeden školní fake scénář a povinný přesný souhlas. **PR 1E:** skutečný modelový adaptér, výběr iniciativy, nečinnost/upřesnění a úplné propojení přehledu scénáře. Gmail/Calendar/OAuth zůstávají ve svých dosavadních etapách; senzory, kamery, 3D tisk a další moduly jsou dlouhodobá možnost, nikoli rozšíření MVP.
 
-Doporučený další krok je revize tohoto dokumentačního diffu a návrhu transakčních/rolových hranic; teprve následné výslovné zadání autorizuje implementaci PR 1D.
+Další krok je nezávislá revize implementačního diffu. Push, PR, merge, migrace běžné DB a nasazení nejsou součástí aktuálního pověření.

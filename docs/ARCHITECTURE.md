@@ -1,10 +1,10 @@
 # LOGOS — technická architektura
 
-**Aktualizováno:** 21. 11. 2026. Cílové hranice a doporučené řešení; implementovaný stav je označen samostatně. [LOGOS.md](../LOGOS.md) určuje produktové požadavky, [INTELLIGENCE.md](INTELLIGENCE.md) rozvádí agentní koncepci a [DECISIONS.md](DECISIONS.md) stav rozhodnutí.
+**Aktualizováno:** 22. 11. 2026. Cílové hranice a doporučené řešení; implementovaný stav je označen samostatně. [LOGOS.md](../LOGOS.md) určuje produktové požadavky, [INTELLIGENCE.md](INTELLIGENCE.md) rozvádí agentní koncepci a [DECISIONS.md](DECISIONS.md) stav rozhodnutí.
 
 ## Architektonický styl
 
-Modulární monolit. Výchozí frontend a HTTP vrstva Next.js App Router (TypeScript); TypeScript doménové moduly oddělené od UI. Pro první autonomní řez se doporučuje samostatný **worker proces** ze stejného projektu s perzistentní frontou. Konkrétní řešení se ověří v implementačních PR; nejde o nyní nasazenou službu. PostgreSQL je již použita pro auth a místní úkoly; cílově je autoritativní databáze pro účty, úkoly, workflow, execution history, approvals, audit a index/metadata. Binární soubory se nemají ukládat do DB přímo.
+Modulární monolit. Výchozí frontend a HTTP vrstva Next.js App Router (TypeScript); TypeScript doménové moduly oddělené od UI. Pro první autonomní řez se doporučuje samostatný **worker proces** ze stejného projektu s perzistentní frontou. PR 1D implementuje tuto hranici se syntetickým adaptérem podle [RUNTIME.md](RUNTIME.md); nejde o nasazenou službu. PostgreSQL je již použita pro auth a místní úkoly; cílově je autoritativní databáze pro účty, úkoly, workflow, execution history, approvals, audit a index/metadata. Binární soubory se nemají ukládat do DB přímo.
 
 Logos je cílově univerzální rozšiřitelná inteligentní platforma. Společné mechanismy běhů, fronty, pokusů, obnovy a auditu nemají bez doloženého důvodu záviset na školním scénáři, konkrétním konektoru ani modelu. Specifické operace a jejich autorizační pravidla zůstávají v doménových modulech; obecnost infrastruktury nesmí oslabit jejich invarianty.
 
@@ -38,11 +38,11 @@ Web i worker vstupují přes ověřené aplikační use cases. Ty koordinují č
 
 Jeden modul může plnit více rolí; nejde o požadavek pěti balíčků ani služeb. Kontrakty vznikají podle skutečného use case, nikoli jako univerzální plugin SDK. Vyšší frekvence, odlišná retence a latence mohou vyžadovat místní filtraci, slučování a omezení příjmu před centrální frontou. Každý snímek či vzorek nemusí být samostatný autonomní běh. Časově kritické řízení zařízení zůstává u lokálního kontroléru s bezpečným chováním při výpadku; sdílený runtime není real-time řídicí smyčka.
 
-### Doporučená hranice PR 1D
+### Hranice PR 1D
 
-Malé společné jádro má ukládat běhy, pokusy a jejich historii bez FK na školní zdroje, granty či žádosti. Školní adaptér je spojí typovanou relační vazbou `schoolTaskRunBinding` s přesnou autoritou a výsledkem PR 1A–1C; libovolné JSON payloady nebo dvojice `type/id` nenahrazují tyto FK. Zámek vlastníka, ověření lease, doménová autorizace a místní účinek musí sdílet odpovídající transakční hranici.
+Malé společné jádro ukládá běhy, pokusy a jejich historii bez FK na školní zdroje, granty či žádosti. Školní adaptér je spojuje typovanou relační vazbou `schoolTaskRunBinding` s přesnou autoritou a výsledkem PR 1A–1C; libovolné JSON payloady nebo dvojice `type/id` nenahrazují tyto FK. Zámek vlastníka, ověření lease, doménová autorizace a místní účinek musí sdílet odpovídající transakční hranici.
 
-Worker bude mít samostatný Node entrypoint ve stávajícím projektu a staticky připojený jediný školní handler. Runtime část neimportuje tento handler; propojí je composition root. Nový workspace, dynamické pluginy, univerzální event bus, obecný plánovací jazyk ani převedení stávajícího schvalování na obecné tabulky nejsou potřeba. Konkrétní návrh, varianty a neověřené předpoklady obsahuje [plán PR 1D](PR1D_PLAN.md); technický směr je Provisional podle ADR-016 v [DECISIONS.md](DECISIONS.md).
+Worker má samostatný Node entrypoint ve stávajícím projektu a staticky připojený jediný školní handler. Runtime část neimportuje tento handler; propojuje je composition root. Nový workspace, dynamické pluginy, univerzální event bus, obecný plánovací jazyk ani převedení stávajícího schvalování na obecné tabulky nejsou potřeba. Konkrétní implementaci a ověření popisují [RUNTIME.md](RUNTIME.md) a [PR1D_REVIEW.md](PR1D_REVIEW.md). Výchozí návrh a varianty obsahuje [plán PR 1D](PR1D_PLAN.md); technický směr je Provisional podle ADR-016 v [DECISIONS.md](DECISIONS.md).
 
 ## Doménové hranice a kontrakty
 
@@ -59,9 +59,9 @@ Worker bude mít samostatný Node entrypoint ve stávajícím projektu a statick
 
 ## Stav implementace
 
-PR 1A váže návrh `tasks.draft` na jedno volání místní přípravy a kontroluje rozsah oprávnění před přípravou i po ní. Používá specializaci `ActionIntent` a sdílí s přímým příkazem validaci parametrů úkolu. Jediným volajícím je zatím testovací prostředí.
+PR 1A váže návrh `tasks.draft` na jedno volání místní přípravy a kontroluje rozsah oprávnění před přípravou i po ní. Používá specializaci `ActionIntent` a sdílí s přímým příkazem validaci parametrů úkolu. PR 1D jej používá také uvnitř autentizovaného syntetického workeru.
 
-`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. PR 1B přidává úzké trvalé schvalování syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). PR 1C přidává [atomický místní účinek](EXECUTION.md), dostupný pouze v interní syntetické testovací composition. Produkční runtime identita ani worker tím nevznikají. Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Schvalování má ověřené operátorské vstupy a UI; producent návrhů je zatím pouze interní syntetická testovací cesta. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
+`packages/core` obsahuje první kontrakty a čisté funkce, včetně validace vstupu a konkrétního pravidla přímého vytvoření vlastního úkolu. Obecný `classifyAction` zůstává konzervativním prototypem; není autorizační hranicí produktových operací. PR 1B přidává úzké trvalé schvalování syntetických školních úkolů podle [APPROVALS.md](APPROVALS.md). PR 1C přidává [atomický místní účinek](EXECUTION.md), původně dostupný pouze v interní syntetické testovací composition. PR 1D doplňuje autentizovaný worker, společnou frontu, obnovu a ovládání; nový účinek musí mít platný runtime claim. Obecný Policy Engine ani Automation Engine nejsou implementované. `apps/web` má autentizační základ Better Auth + PostgreSQL s databázovými sessions, rolí operátora, verzovanou migrací a testy. Konfigurace poskytovatele je oddělena od Next runtime; sdílejí ji migrace, CLI i integrační testy. Každá chráněná stránka a API ověřují session na serveru. Místní úkoly mají skutečné vytvoření a čtení přes aplikační službu, idempotenci a transakční audit. Schvalování má ověřené operátorské vstupy a UI; příprava návrhů je interní syntetická cesta workeru a testů. Ostatní produktové obrazovky zůstávají demo, bez integrací s osobními účty. Rozhraní a omezení popisuje [TASKS.md](TASKS.md). Provozní limity a přípravu popisuje `docs/AUTHENTICATION.md`.
 
 ## Datové entity pro první iterace
 

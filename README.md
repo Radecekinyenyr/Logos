@@ -34,9 +34,13 @@ Veřejná registrace je vypnutá. Nepřipojuj reálná data ani nevystavuj aplik
 
 - Produktový zdroj pravdy: [LOGOS.md](LOGOS.md).
 - Technická rozhodnutí: [docs/DECISIONS.md](docs/DECISIONS.md).
-- Cílová inteligentní vrstva, doporučené řešení a otevřené otázky: [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md). Jde o koncepci; runtime, granty, cíle a sandbox zatím implementované nejsou.
+- Cílová inteligentní vrstva, doporučené řešení a otevřené otázky: [docs/INTELLIGENCE.md](docs/INTELLIGENCE.md). Rozlišuje koncepci od implementovaných grantů a syntetického runtime; cíle a sandbox zůstávají budoucí prací.
 - Stav a akceptační kritéria: [docs/ROADMAP.md](docs/ROADMAP.md).
 - Bezpečnostní hranice: [docs/SECURITY.md](docs/SECURITY.md).
 - Pokyny pro přispěvatele: [AGENTS.md](AGENTS.md).
 
 Doménové moduly zůstávají nezávislé na Next.js. UI ani AI nejsou bezpečnostní autoritou; privilegované operace musí prověřit backend.
+
+## Autonomní runtime PR 1D
+
+Samostatný Node worker, společné běhy/fronta/obnova a jeden deterministický školní adaptér jsou připravené k revizi. Žádný automatický seed ani nasazení. [Kontrakt, migrace, role a bezpečné lokální ověření](docs/RUNTIME.md), [výsledky revize a testů](docs/PR1D_REVIEW.md).

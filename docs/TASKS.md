@@ -72,3 +72,7 @@ Node 26.13.0, PostgreSQL 17.12 v dokumentovaném dočasném kontejneru na loopba
 - Samostatná obnova přes `pg_dump`/`pg_restore` do nové dočasné testovací DB zachovala úkoly, audit, sessions, migrační historii, idempotenci i databázové ochrany. Obě vlastní testovací schémata/databáze byla po ověření odstraněna.
 
 Stažení připnutého Playwright Chromium selhalo kvůli opakovaným síťovým timeoutům. E2E proto použilo dokumentovaný `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` se systémovým Chrome 157.0.8103.51 a izolovaným testovacím profilem. První browser běh také odhalil nejednoznačný testovací selektor `alert`; byl zpřesněn na formulář a celý běh zopakován úspěšně. Node 24, připnutý CI browser, skutečný iPhone/Safari a vzdálené CI této změny nebyly lokálně ověřeny. Závislosti se neměnily; nový dependency audit se neprováděl. Vlastní kontrola diffu nenahrazuje nezávislé review.
+
+## Návaznost PR 1D
+
+Přímá task cesta, namespace a požadavek jediného uživatelského příkazu zůstávají zachované. Worker má oddělený LOGIN a SQL guard mu zakazuje přímý task i přímý task audit; delegovaný účinek je svázaný s autentizovaným runtime. Migrace `0005-runtime.sql`, ověření a provisioning jsou v [RUNTIME.md](RUNTIME.md).

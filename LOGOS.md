@@ -38,7 +38,7 @@ Hlavní sekce:
 
 Jednotná postranní navigace na desktopu; mobilní varianty podle velikosti obrazovky. UI lze přepracovat bez změny bezpečnostních hranic a podstaty datového modelu. Správa cílů se může rozvíjet postupně bez předepisování nové obrazovky v prvním řezu.
 
-Pro plánovaný background provoz platí: odhlášení ukončí interaktivní session, ale nepřeruší povolené běhy. Samostatné ovládání umožní běh pozastavit, obnovit nebo zrušit; zákaz účtu a revokace zastaví další práci. Tyto runtime funkce dosud nejsou implementované.
+Pro plánovaný background provoz platí: odhlášení ukončí interaktivní session, ale nepřeruší povolené běhy. Samostatné ovládání umožní běh pozastavit, obnovit nebo zrušit; zákaz účtu a revokace zastaví další práci. PR 1D tyto funkce implementuje pro první syntetický scénář; provozní stav a ověření jsou v [RUNTIME.md](docs/RUNTIME.md).
 
 ## 3. Funkcionality
 

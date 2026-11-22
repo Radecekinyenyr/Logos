@@ -13,11 +13,11 @@ Ověřeno lokálně nad syntetickými účty a izolovaným PostgreSQL. Aplikace 
 - Přihlášení má **společný databázový limit 5 pokusů za 60 sekund**, ostatní endpointy výchozí limit 100/60 s plus přísnější pravidla knihovny. Počítají se i úspěšné pokusy. Hlavičky klientské IP se nepovažují za důvěryhodné, proto jejich změna limit neobejde. To je konzervativní výchozí nastavení pro současnou instalaci s jedním operátorem; jiný klient může vyčerpat společný limit. Před víceuživatelským provozem navrhnout důvěryhodný ingress a per-account/per-IP pravidla. Nezapínat `disableIpTracking`.
 - Logy poskytovatele jsou redukované na pevné značky bez zpráv, URL, přihlašovacích údajů a DB chyb. Jde o provozní signál, nikoliv plný bezpečnostní audit. Telemetrie Better Auth je vypnutá.
 
-## Background identita — cílová návaznost, dosud neimplementováno
+## Background identita — PR 1D
 
-Současné guardy a session pravidla zůstávají pro interaktivní vstupy. Worker nesmí používat dlouhodobě uloženou cookie operátora ani předstírat přímý příkaz. Jeho budoucí aplikační vstup ověří identitu runtime, vlastníka a stav účtu, identitu běhu, explicitní účel a platné serverové pověření. Better Auth session sama není delegovaný grant; role admin neuděluje autonomnímu modelu neomezené pravomoci.
+Současné guardy a session pravidla zůstávají pro interaktivní vstupy. Worker nesmí používat dlouhodobě uloženou cookie operátora ani předstírat přímý příkaz. Jeho aplikační vstup ověřuje identitu runtime, vlastníka a stav účtu, identitu běhu, explicitní účel a platné serverové pověření. Better Auth session sama není delegovaný grant; role admin neuděluje autonomnímu modelu neomezené pravomoci.
 
-Zákaz účtu, odvolání grantu a odpojení konektoru musí zablokovat další účinky. Pro PR 1D uživatel zvolil oddělení: logout ruší pouze interaktivní session, běhy pokračují v platném pověření; samostatné ovládání na `/approvals` umožní pozastavení, pokračování a zrušení. Jde o cílové chování dosud neimplementovaného runtime, nikoli změnu nynějšího logoutu či výjimku z autorizace. Rozhodnutí zaznamenává [ADR-016](DECISIONS.md#adr-016--malé-společné-runtime-jádro-a-konkrétní-doménové-adaptéry); ověření identity workeru a omezené DB role navrhuje [plán PR 1D](PR1D_PLAN.md). Cílová pravidla jsou v [SECURITY.md](SECURITY.md), návrh běhů v [INTELLIGENCE.md](INTELLIGENCE.md).
+Zákaz účtu, odvolání grantu a odpojení konektoru musí zablokovat další účinky. Pro PR 1D uživatel zvolil oddělení: logout ruší pouze interaktivní session, běhy pokračují v platném pověření; samostatné ovládání na `/approvals` umožní pozastavení, pokračování a zrušení. Jde o implementované chování syntetického runtime PR 1D, nikoli změnu nynějšího logoutu či výjimku z autorizace. Rozhodnutí zaznamenává [ADR-016](DECISIONS.md#adr-016--malé-společné-runtime-jádro-a-konkrétní-doménové-adaptéry); výchozí návrh identity workeru a omezené DB role popisuje [plán PR 1D](PR1D_PLAN.md). Cílová pravidla jsou v [SECURITY.md](SECURITY.md), návrh běhů v [INTELLIGENCE.md](INTELLIGENCE.md).
 
 ## Lokální příprava
 
@@ -36,6 +36,8 @@ npm run auth:check -w @logos/web
 npm run auth:create-admin -w @logos/web
 ```
 
+Po migraci `0005` a před spuštěním webu dokonči oddělený provisioning podle [RUNTIME.md](RUNTIME.md). Migrační účet nepoužívej pro web ani worker; samotná migrace principaly nezaregistruje.
+
 CLI se zeptá na e-mail a heslo; heslo nedávej do argumentů příkazu. `auth-cli.ts` načítá stejnou konfiguraci jako aplikace, bez Next runtime. CLI může zobrazit e-mail vytvořeného účtu, proto jeho výstup nesdílej. Běžné rozhraní neumožňuje veřejnou registraci.
 
 ```sh
@@ -48,9 +50,9 @@ Otevři `http://127.0.0.1:3000/login`. HTTP mimo loopback konfigurace odmítne. 
 
 `apps/web/migrations/0001-auth.sql` je vygenerována a ověřena vůči instalované verzi Better Auth. Obsahuje User, Session, Account, Verification a RateLimit včetně unikátních omezení, FK a indexů poskytovatele. Role vlastní aplikace v DB mají mít jen potřebná oprávnění; migrace mohou běžet pod odděleným migračním účtem.
 
-Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql`, `0003-approvals.sql` a `0004-school-task-execution.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
+Příkaz `auth:migrate` nyní aplikuje také navazující `0002-tasks.sql`, `0003-approvals.sql`, `0004-school-task-execution.sql` a `0005-runtime.sql`; historický název příkazu a tabulky `logosAuthMigration` zůstává kvůli kompatibilitě zachován. Uživatelský účet s úkoly/auditem nelze odstranit; vazby v DB odmítnou i odstranění přes auth API. Obnova přístupu se musí řešit bez mazání těchto účtů. Podrobnosti v [TASKS.md](TASKS.md).
 
-Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí.
+Runner používá jednu transakci, advisory lock a historii `logosAuthMigration` s SHA256. Opakování je beze změn a paralelní spuštění je serializováno. Změněnou nebo neznámou historii odmítne. Runtime webu migrace automaticky neprovádí. PR 1D navíc vyžaduje explicitní provisioning principalů a owner-lock funkce podle [RUNTIME.md](RUNTIME.md); bez něj nové chráněné zápisy selžou uzavřeně.
 
 **Existující tabulky vytvořené původním `auth migrate` bez historie runner automaticky nepřevezme.** Před importem existující DB pořiď a ověř zálohu, porovnej schéma a data a připrav explicitní revizovaný přechod. Migrace se ověřují na čerstvé databázi i při přechodu z verzovaného auth schématu na úkoly; žádná existující uživatelská databáze nebyla změněna. Applied SQL soubory se neupravují, změny přidávají nové migrace. Destruktivní automatický down není poskytován; návrat probíhá obnovou zálohy a odpovídající verze aplikace.
 
@@ -76,6 +78,8 @@ npm ci
 npm test
 npm run auth:migrate -w @logos/web
 npm run auth:migrate -w @logos/web
+npm run worker:build -w @logos/web
+export LOGOS_TEST_PG_CONTAINER=logos-auth-review-test
 npm run test:integration
 npm run typecheck
 npm run lint
@@ -104,4 +108,8 @@ ESLint zůstává na nejnovější řadě 9 podporované peer kontrakty současn
 
 ## Návaznost PR 1C
 
-Interní syntetické vykonání nepoužívá uloženou cookie a není dostupné ve webovém runtime. Stávající operátorské a session guardy platí pro UI a rozhodování. Testovací verifier nenahrazuje budoucí ověření runtime/běhu. Nová migrace mění task conflict target; vyžaduje odpovídající verzi aplikace bez souběhu starého checkoutu. Kontrakt, obnova a ověření jsou v [EXECUTION.md](EXECUTION.md).
+Interní syntetické vykonání nepoužívá uloženou cookie a není dostupné ve webovém runtime. Stávající operátorské a session guardy platí pro UI a rozhodování. Testovací verifier PR 1C zůstává pouze u unit fake store; skutečné vykonání nyní ověřuje runtime/běh PR 1D. Migrace PR 1C mění task conflict target; vyžaduje odpovídající verzi aplikace bez souběhu starého checkoutu. Kontrakt, obnova a ověření jsou v [EXECUTION.md](EXECUTION.md).
+
+## Návaznost PR 1D
+
+Samostatný sestavený Node worker používá vlastní SCRAM LOGIN a kontroluje efektivní oprávnění včetně PUBLIC. Interaktivní služby zachovávají session/origin kontroly. Role, migrace, provozní postup, obnova a aktuální výsledky: [RUNTIME.md](RUNTIME.md), [PR1D_REVIEW.md](PR1D_REVIEW.md). Testy vytvářejí clusterové role pouze ve vyhrazeném dočasném PostgreSQL; neběží na sdíleném serveru. Historické výsledky testů níže/v ostatních kontraktech nejsou výsledkem PR 1D.
