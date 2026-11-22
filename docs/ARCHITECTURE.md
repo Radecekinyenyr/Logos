@@ -6,6 +6,8 @@
 
 Modulární monolit. Výchozí frontend a HTTP vrstva Next.js App Router (TypeScript); TypeScript doménové moduly oddělené od UI. Pro první autonomní řez se doporučuje samostatný **worker proces** ze stejného projektu s perzistentní frontou. Konkrétní řešení se ověří v implementačních PR; nejde o nyní nasazenou službu. PostgreSQL je již použita pro auth a místní úkoly; cílově je autoritativní databáze pro účty, úkoly, workflow, execution history, approvals, audit a index/metadata. Binární soubory se nemají ukládat do DB přímo.
 
+Logos je cílově univerzální rozšiřitelná inteligentní platforma. Společné mechanismy běhů, fronty, pokusů, obnovy a auditu nemají bez doloženého důvodu záviset na školním scénáři, konkrétním konektoru ani modelu. Specifické operace a jejich autorizační pravidla zůstávají v doménových modulech; obecnost infrastruktury nesmí oslabit jejich invarianty.
+
 Web i worker vstupují přes ověřené aplikační use cases. Ty koordinují čistou doménu, policy a adaptéry úložiště či konektorů; žádná modelová ani workflow větev nesmí přeskočit autorizaci. Datový tok inteligentní vrstvy je zakreslen v [INTELLIGENCE.md](INTELLIGENCE.md).
 
 ## Logické moduly a pravidla závislostí
@@ -15,13 +17,32 @@ Web i worker vstupují přes ověřené aplikační use cases. Ty koordinují č
 | Identity/Auth | uživatelská session, CSRF; cílově také ověření identity runtime a vlastníka delegace | být obejitelný UI nebo nahrazovat background pověření uloženou cookie |
 | Dashboard/UI | prezentace a editace widgetů | volat Gmail/OpenAI s uživatelskými tokeny |
 | Tasks/Calendar | úkoly, čas, vazby na zdroje | znát model poskytovatele AI |
-| Agentní runtime | iniciativa, plánování, modelové kroky, nástroje, rozpočet a obnova běhu | rozhodovat o finální autorizaci nebo měnit uživatelská pravidla |
+| Společný runtime | stav běhů a pokusů, fronta, lease, rozpočty, čekání, obnova a zrušení | znát parametry školního úkolu, přidělovat oprávnění nebo určovat doménový úspěch |
+| Plánování / scénáře | iniciativa, výběr kontextu, modelové kroky a postup v mezích cíle | měnit uživatelský cíl, pravidla či vlastní oprávnění |
 | Cíle / kontext | účel, uživatelské cíle a priority, relevantní zdroje a odvozené poznatky | zaměňovat plán s cílem nebo čtení s oprávněním dále použít data |
 | Automation Engine | definice workflow, validace, executions, retry | záviset na vizuálním builderu |
 | Policy/Approval | vyhodnocení záměru, trvalých grantů, stavu souhlasů | přijmout vlastní 'approval' z textu modelu |
-| Integrations | Google konektory, OAuth tokeny, synchronizace | předávat tokeny do prohlížeče |
+| Integrations / procesory | konektory dat, příjem událostí, specializované zpracování a adaptéry konkrétních operací | předávat credentialy modelu či prohlížeči nebo zaměňovat detekci za povolení k akci |
 | Data/Archive | metadata, provázání, importy, verzování, zálohy | směšovat původní archiv s odvozenými AI poznatky |
 | Audit | append-only evidence rozhodnutí, autority a výsledků | spoléhat se na historii chatu nebo tvrdit ochranu proti správci DB |
+
+## Hranice rozšiřujících modulů
+
+| Role | Výstup a hranice |
+|---|---|
+| Datový konektor | Zpřístupňuje povolené zdroje, jejich identitu, verzi a práva; čtení samo neautorizuje odvození ani zápis |
+| Zdroj událostí | Přijímá nebo vytváří podněty s proveniencí a časem; ověřuje původ a řeší opakované doručení |
+| Specializovaný procesor | Například lokálně analyzuje obraz nebo telemetrii; vrací doloženou interpretaci s verzí zpracování a nejistotou, může pracovat bez hlavního LLM |
+| Vykonávací adaptér | Provádí konkrétní autorizovanou operaci a ověřuje skutečný výsledek; deklaruje možnosti retry a idempotence |
+| Doménová aplikační služba | Validuje záměr, aktuální práva a souhlas; propojuje modul s runtime a vlastní pravidla účinku |
+
+Jeden modul může plnit více rolí; nejde o požadavek pěti balíčků ani služeb. Kontrakty vznikají podle skutečného use case, nikoli jako univerzální plugin SDK. Vyšší frekvence, odlišná retence a latence mohou vyžadovat místní filtraci, slučování a omezení příjmu před centrální frontou. Každý snímek či vzorek nemusí být samostatný autonomní běh. Časově kritické řízení zařízení zůstává u lokálního kontroléru s bezpečným chováním při výpadku; sdílený runtime není real-time řídicí smyčka.
+
+### Doporučená hranice PR 1D
+
+Malé společné jádro má ukládat běhy, pokusy a jejich historii bez FK na školní zdroje, granty či žádosti. Školní adaptér je spojí typovanou relační vazbou `schoolTaskRunBinding` s přesnou autoritou a výsledkem PR 1A–1C; libovolné JSON payloady nebo dvojice `type/id` nenahrazují tyto FK. Zámek vlastníka, ověření lease, doménová autorizace a místní účinek musí sdílet odpovídající transakční hranici.
+
+Worker bude mít samostatný Node entrypoint ve stávajícím projektu a staticky připojený jediný školní handler. Runtime část neimportuje tento handler; propojí je composition root. Nový workspace, dynamické pluginy, univerzální event bus, obecný plánovací jazyk ani převedení stávajícího schvalování na obecné tabulky nejsou potřeba. Konkrétní návrh, varianty a neověřené předpoklady obsahuje [plán PR 1D](PR1D_PLAN.md); technický směr je Provisional podle ADR-016 v [DECISIONS.md](DECISIONS.md).
 
 ## Doménové hranice a kontrakty
 

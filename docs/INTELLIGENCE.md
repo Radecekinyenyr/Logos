@@ -1,11 +1,11 @@
 # Inteligentní vrstva Logosu
 
-**Stav:** cílová koncepce navazující na [LOGOS.md](../LOGOS.md) v0.6, 19. 11. 2026. Tento dokument není popisem hotového runtime ani pověřením k jeho implementaci.
+**Stav:** cílová koncepce navazující na [LOGOS.md](../LOGOS.md), aktualizováno 21. 11. 2026. Tento dokument není popisem hotového runtime ani pověřením k jeho implementaci.
 
 ## 1. Rozsah a stav rozhodnutí
 
-- **Požadavek:** reaktivní, proaktivní a dlouhodobá cílová autonomie pod kontrolou uživatele; ruční i agentní automatizace; izolovaná tvorba a vyměnitelné modely.
-- **Doporučené řešení:** jeden perzistentní runtime, společná cesta autorizovaných akcí, PostgreSQL fronta a worker v modulárním monolitu. Konkrétní kontrakty a migrace vzniknou s nejbližším implementačním PR.
+- **Požadavek:** univerzální modulární platforma pro reaktivní, proaktivní a dlouhodobou cílovou autonomii pod kontrolou uživatele; různorodé podporované zdroje, ruční i agentní automatizace, specializované zpracování, izolovaná tvorba a vyměnitelné modely.
+- **Doporučené řešení:** malé společné perzistentní runtime jádro se scénářovými adaptéry, společné řízené aplikační služby, PostgreSQL fronta a worker v modulárním monolitu. PR 1D jej ověří jediným syntetickým školním scénářem; konkrétní návrh je v [PR1D_PLAN.md](PR1D_PLAN.md).
 - **Implementováno:** autentizační základ, přímé místní úkoly s auditem a idempotencí, lineární validátor workflow a úzké pravidlo PR 1A pro návrh soukromého místního úkolu ze syntetické školní zprávy. PR 1B doplňuje úzké trvalé granty a rozhodnutí pro syntetické školní úkoly bez účinku podle [APPROVALS.md](APPROVALS.md). PR 1C doplňuje [řízený místní účinek](EXECUTION.md) s testovací identitou, bez produkčního spouštěče. AI, obecné schvalování, worker, konektory, cíle a sandbox implementované nejsou; viz [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Otevřené otázky:** §10. Schválená ADR mají přednost; pracovní technologické volby zůstávají `Provisional` podle [DECISIONS.md](DECISIONS.md).
 
@@ -15,15 +15,17 @@ Bezpečnostní pravidla jsou autoritativně v [SECURITY.md](SECURITY.md), pořad
 
 ```mermaid
 flowchart TD
-    U["Přímé zadání uživatele"] --> R["Agentní runtime"]
-    E["Událost konektoru nebo časová kontrola"] --> I["Výběr iniciativy"]
+    U["Přímé zadání uživatele"] --> R["Orchestrace scénáře nad runtime"]
+    U --> P["Autorizace, policy a případné schválení"]
+    Q["Datové konektory a specializované procesory"] --> E["Událost nebo časová kontrola"]
+    E --> I["Výběr iniciativy"]
     G["Účel, cíle, priority a pověření"] --> I
     I --> R
     C["Povolený kontext a paměť"] --> R
     R <--> M["Modelový adapter"]
     R --> A["Strukturovaný záměr"]
     W["Verzované workflow"] --> A
-    A --> P["Autorizace, policy a případné schválení"]
+    A --> P
     P --> S["Aplikační služby"]
     S --> K["Datové a integrační adaptéry"]
     S --> X["Izolovaný sandbox"]
@@ -35,7 +37,9 @@ flowchart TD
     V --- D
 ```
 
-Model navrhuje kroky; runtime řídí jejich životní cyklus; server určuje autorizační základ a aplikační služba vynucuje přístup i doménová pravidla. Model nedostává přímý SQL přístup, produkční shell ani credentialy konektorů. Samotný seznam nástrojů v promptu není bezpečnostní hranice.
+Krátký přímý příkaz nemusí vytvářet autonomní běh ani volat model. Přímá zadání, iniciativa a workflow sdílejí řízené služby podle potřeby, nikoli povinně totožný spouštěč a postup.
+
+Model interpretuje data a navrhuje kroky; plánování vybírá postup v mezích uživatelského cíle; runtime řídí životní cyklus práce; server určuje autorizační základ a aplikační služba vynucuje přístup i doménová pravidla. Model nedostává přímý SQL přístup, produkční shell ani credentialy konektorů. Samotný seznam nástrojů v promptu není bezpečnostní hranice.
 
 Interaktivní vstup ověřuje uživatelskou session. Background vstup ověřuje identitu runtime, vlastníka, uložený běh a platné pověření; nepoužívá uschovanou cookie ani předstíraný přímý příkaz. Oprávnění se kontrolují při každém použití nástroje a před účinkem. Stejná pravidla platí pro deterministické workflow.
 
@@ -47,7 +51,8 @@ V prvním řezu je účel explicitní a spojený s konkrétním uživatelským p
 
 | Oblast | Odpovědnost | První řez |
 |---|---|---|
-| Runtime / orchestrace | Modelové kroky, nástroje, čekání, rozpočet a ukončení | Jeden agent a omezený katalog nástrojů |
+| Společný runtime | Běhy, pokusy, vlastnictví práce, čekání, rozpočet a ukončení | Společné mechanismy ověřené jedním scénářem |
+| Orchestrace scénáře | Doménový postup, modelové kroky a volání řízených služeb | Pevný školní handler; žádný obecný workflow runner |
 | Plánování | Volba dalších kroků a vyhodnocování výsledků | Krátký uložený plán; žádný univerzální plánovací jazyk |
 | Iniciativa | Výběr podnětu podle účelu, pověření a přínosu | Jeden druh události, jednoduchá pravidla |
 | Kontext | Výběr povolených relevantních podkladů | Cílené dotazy a odkazy na zdroje |
@@ -56,13 +61,21 @@ V prvním řezu je účel explicitní a spojený s konkrétním uživatelským p
 
 Toto jsou logické odpovědnosti, nikoli nové povinné balíčky. Doménové kontrakty a čistá pravidla zůstávají v `packages/core`; SDK, databázové klienty a composition root mimo něj. Sdílenou aplikační logiku zpřístupnit webu i workeru až při konkrétní potřebě, bez plošného přesunu backendu.
 
+### Zdroje, události a specializované zpracování
+
+Datový konektor poskytuje povolená data; zdroj událostí oznamuje změny; specializovaný procesor z nich odvozuje poznatky; vykonávací adaptér provádí konkrétní autorizované operace. Lokální detektor může například analyzovat obraz a předávat pouze strukturovanou událost bez volání hlavního AI modelu. Její význam posuzuje scénář, autoritu vždy serverová policy. Rozhraní a provozní hranice rozvádí [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Událost musí umožnit dohledat původní zdroj a producenta, identitu a typ podnětu, verzi zdroje i zpracování, čas pozorování a přijetí a relevantní nejistotu. Tato metadata podporují deduplikaci a posouzení aktuálnosti; nejsou oprávněním ani zárukou pravdivosti. Falešná detekce, zpožděná zpráva a výpadek producenta jsou odlišné situace.
+
+Vysokofrekvenční zdroje vyžadují filtrování, slučování a omezený příjem při zahlcení ještě před zahájením běhů. Způsob ztráty nebo odložení událostí musí odpovídat jejich významu a být pozorovatelný. Syrové video ani každý senzorový vzorek se nemají automaticky kopírovat do centrální fronty či LLM. Jde o cílové principy; PR 1D neimplementuje senzorový ingest, streaming ani obecný event bus.
+
 ### Životní cyklus
 
-Běh eviduje vlastníka, iniciátora a zdroj, účel a pověření, případnou verzi cíle/workflow, limity, kroky a výsledky. Doporučené stavy: `queued`, `running`, `waiting_for_approval`, `waiting_for_user`, `succeeded`, `failed`, `cancelled`. U externích akcí evidovat také neověřený výsledek a čekání na jeho zjištění; timeout neznamená automaticky neúspěch.
+Běh eviduje vlastníka, iniciátora a zdroj, účel a pověření, případnou verzi cíle/workflow, limity, kroky a výsledky. Doporučené společné stavy: `queued`, `running`, `waiting`, `paused`, `succeeded`, `failed`, `cancelled`. Runtime rozlišuje obecnou kategorii čekání, například `approval`; doménový checkpoint a přesná schvalovací žádost patří typované vazbě scénáře. Stav běhu ani důvod čekání nenahrazují souhlas. U externích akcí evidovat také neověřený výsledek a čekání na jeho zjištění; timeout neznamená automaticky neúspěch.
 
 - Záměr uložit před účinkem; po obnově zjistit, co bylo skutečně provedeno. Neopakovat již potvrzený krok na základě nové modelové odpovědi.
 - Čekání na schválení nebo časovač je perzistentní stav, nikoli dlouhý HTTP request nebo držená DB transakce.
-- Převzetí práce workerem má časově omezené vlastnictví a kontrolu jeho verze. Starý worker po ztrátě vlastnictví nesmí potvrdit stav ani zahájit další účinek.
+- Převzetí práce workerem má časově omezené vlastnictví a kontrolu jeho verze. Starý worker po ztrátě vlastnictví nesmí potvrdit stav ani zahájit další účinek. Lease je jiná hranice než deadline kroku a celkový rozpočet; případné prodlužování lease u delší operace nesmí obnovit expirované vlastnictví ani prodloužit pověření.
 - Krátké DB transakce; nikdy nedržet zámek přes volání modelu či externí API. U místních změn spojit výsledek a audit atomicky.
 - Doručení může být opakované. Idempotency key patří logickému účinku, ne jednotlivému pokusu ani provider tool-call ID. Samostatně řešit duplicitu události a souvisejících návrhů.
 - Retry závisí na operaci. Při neověřeném externím výsledku nejprve reconciliation přes konektor, případně ruční rozhodnutí; neslibovat obecné exactly-once vykonání.
@@ -73,7 +86,7 @@ Doporučená první fronta je v PostgreSQL. Uložení lokální změny a navazuj
 
 ### Návaznost na existující úkoly
 
-Současné `createTaskService`, `TaskCreatedEvent` i SQL audit patří výhradně přímému příkazu. Agent je nesmí volat pod falešnou autoritou. Budoucí cesta sdílí validaci a doménový zápis, ale vytváří důvěryhodný delegovaný kontext a pravdivý audit. Nový obecný audit vedle nepravdivého `direct_user_command` nestačí. Dopady na kontrakt a novou migraci jsou v [TASKS.md](TASKS.md); tento dokument žádnou migraci nezavádí.
+Současná služba `createTaskService` patří přímému příkazu; agent ji nesmí volat pod falešnou autoritou. PR 1C již přidal `createSchoolTaskExecution` a delegovanou větev `TaskCreatedEvent` i SQL auditu podle [EXECUTION.md](EXECUTION.md). PR 1D musí tuto cestu využít a uvnitř transakce účinku doplnit ověřenou runtime vazbu a fencing. Společná historie běhu nenahrazuje task audit ani doménovou autorizaci. Typovaná školní vazba uchová zdroj, grant, přesnou žádost a skutečný výsledek; generický runtime nebude kopírovat jejich autoritativní stav.
 
 ## 4. Iniciativa a dlouhodobé cíle
 
@@ -169,16 +182,16 @@ První scénář je cílový příklad, nikoli závazek přidat Teams či plnou 
 
 Vedle technických testů měřit užitečnost iniciativ, nutné opravy, přehlédnuté důležité podněty, cenu dokončeného úkolu a zátěž oznámení. Bezpečnostní testy jsou povinná hranice; kvalitu LLM ověřovat zvlášť na sadě syntetických situací včetně nejednoznačnosti. Počet autonomních akcí sám není ukazatel úspěchu.
 
-## 10. Otevřená rozhodnutí a doporučené výchozí řešení
+## 10. Rozhodnutí a doporučené výchozí řešení
 
 | Rozhodnutí | Doporučení / okamžik uzavření |
 |---|---|
 | Výchozí granty | V prvním řezu explicitní účel, zdroje, operace a limity; nejprve schvalovací cesta, poté omezený grant |
-| Odhlášení vs. autonomie | Doporučení: logout ruší interaktivní session, samostatný ovladač pozastaví granty; zákaz účtu blokuje další účinky. UX a přesná pravidla schválit před background provozem |
+| Odhlášení vs. autonomie | Uživatel při plánování PR 1D zvolil: logout ruší pouze interaktivní session, běhy pokračují v platném pověření. PR 1D má přidat pozastavení, pokračování a zrušení běhu na `/approvals`; zákaz účtu a revokace blokují další práci. Runtime ani toto ovládání zatím nejsou implementované |
 | Nové nezávislé cíle | Výchozí návrh uživateli; automatická aktivace jen podle předem výslovného pověření |
 | Odvozená data | Vymezit povolené účely, publikum a řešení smíšených zdrojů před jejich použitím; minimální postup v SECURITY.md |
 | Modelové zpracování | Před reálnými daty stanovit povolené poskytovatele, zdroje, retenci a fallback |
-| Fronta a runtime | PostgreSQL + worker ověřit prvním řezem; další infrastrukturu vybrat jen podle prokázané potřeby |
+| Fronta a runtime | Malé společné jádro + scénářové adaptéry podle Provisional ADR-016; PostgreSQL a worker ověřit PR 1D, další infrastrukturu přidat jen podle prokázané potřeby |
 | Sandbox | Zvolit před prvním generovaným kódem; ověřit hardware, síťovou izolaci a provoz |
 | Retence a obnova | Před reálnými daty sladit odstranění originálů/odvozenin s minimálním auditem a zálohami |
 

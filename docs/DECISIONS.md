@@ -63,6 +63,18 @@ Oddělený ověřený aplikační vstup vykoná přesnou schválenou verzi pod s
 
 Konkrétní SQL ochrany, kontrakty a provozní omezení popisuje [EXECUTION.md](EXECUTION.md). Produkční runtime identita a běhy patří do PR 1D, model a iniciativa do PR 1E. Nevzniká obecný framework ani nová provozní služba. Implementační zpřesnění tohoto omezeného kontraktu nejsou schválením dalších produktových funkcí nebo migrace reálných dat.
 
+## ADR-016 — Malé společné runtime jádro a konkrétní doménové adaptéry
+
+**Stav: Provisional — technický návrh, dosud neimplementováno.** Dne 21. 11. 2026 uživatel výslovně zadal zakotvit univerzální, modulární a rozšiřitelnou platformu a přehodnotit scénářovou vazbu PR 1D. Tento produktový požadavek neopravňuje implementovat nové konektory ani nemění stav ADR-001 až ADR-015.
+
+Společné mechanismy životního cyklu, fronty, pokusů, vlastnictví, rozpočtů a historie běhu nemají bez konkrétního důvodu záviset na školním úkolu, konektoru nebo poskytovateli AI. Doporučení pro PR 1D je malé společné jádro a jeden staticky připojený školní adaptér. Záměr, grant, zdroj, rozhodnutí a skutečný výsledek zůstávají doménovými záznamy s typovanou relační vazbou na běh; obecný runtime stav není autorizace. Bezpečnostní invarianty PR 1A–1C ani jejich schválené hranice se nezobecňují do volného payloadu.
+
+Zůstává modulární monolit, PostgreSQL a samostatný Node worker ze stejného projektu. Nevzniká plugin SDK, event bus, obecný workflow runner ani požadavek provozovat senzory, videoanalýzu či časově kritické řízení uvnitř stejné smyčky. Konektory dat, producenti událostí, specializované procesory a vykonávací adaptéry mají odlišné odpovědnosti; jejich rozhraní vznikají postupně s konkrétním použitím.
+
+Důvod: ponechat relační kontroly a úzký první scénář, ale neopakovat frontu a fencing při každé nové doméně. Cena: jedna explicitní vazba navíc a testy oddělení odpovědností. Návrh se musí prokázat negativními SQL testy, omezenou DB rolí, procesovými testy obnovy a atomickou integrací s PR 1C. Porovnání variant, implementační postup a rizika jsou v [revizi plánu PR 1D](PR1D_PLAN.md).
+
+**Navazující produktové rozhodnutí pro PR 1D:** uživatel v plánovací diskusi zvolil, že logout ruší interaktivní session a běhy pokračují; pozastavení, pokračování a zrušení budou samostatné ovladače na `/approvals`. Ban, odebrání role a revokace nadále blokují další práci. Tím se pro tento řez uzavírá dřívější otevřená otázka logoutu; historický text Approved ADR-012 se nepřepisuje. Toto chování runtime zatím není implementované.
+
 ## Revizní pravidlo
 
 Rozhodnutí měnit při existujícím problému a s popisem dopadů; verzovat v Gitu. Není dovoleno přiřazovat status 'Approved' pouhému návrhu assistantova technologického stacku.

@@ -28,6 +28,8 @@ Branch protection posoudit podle potřeb repozitáře; existenci CI nezaměňova
 
 **Od prvního běhu musí být explicitní účel a vazba na uživatelské pověření.** Pověření vymezuje zdroje, operace, použití dat a limity; nezískává se z textu události. Plnohodnotná správa dlouhodobých cílů není předpokladem.
 
+Školní scénář je první ověřovací řez univerzální platformy. Společné runtime mechanismy mají být použitelné dalšími doménami; konkrétní záměry, oprávnění a výsledky si zachovávají vlastní kontrakty. Nové konektory, senzory, kamery ani zařízení se tím nestávají součástí nynějšího MVP.
+
 V celku musí existovat trvalý stav, obnova, omezený worker, řízený modelový adapter, ověřená schvalovací cesta a pravdivý audit. Model musí umět zvolit nečinnost nebo požádat o upřesnění. Doporučení pro první infrastrukturu je PostgreSQL fronta a jeden worker; konkrétní řešení se ověří implementací.
 
 ### Rozdělení do menších PR
@@ -39,10 +41,21 @@ V celku musí existovat trvalý stav, obnova, omezený worker, řízený modelov
 | 1A — účel a autorita | Kontrakty záměru/pověření, úzká policy pro jeden scénář, zdrojové vazby a pravidla použití dat; testovací fake | Chybějící účel/grant, nepovolená operace a podvržená autorita se odmítnou; čtení nepovolí nepřípustný výstup |
 | 1B — záměr a rozhodnutí | Implementován přesný záměr `tasks.create` bez účinku, trvalá autorita zdroje/grantu a ověřené rozhodnutí; [hranice](APPROVALS.md) | Revokace zdroje/grantu/souhlasu, expirace, změna verze, sticky zamítnutí, souběh a izolace vlastníků |
 | 1C — řízený místní účinek | Agentní vstup pro úkol se skutečným autorizačním základem; potřebné nové migrace a zachování přímé cesty | Transakční audit, retry/souběh, rollback při chybě auditu; přímý příkaz stále bez druhého potvrzení |
-| 1D — trvalý běh | Fronta, worker, čekání/obnova, vlastnictví práce, stabilní klíče, limity a zrušení; nejprve s fake modelem | Restart před/po účinku, ztracená odpověď, duplicita události, zastaralý worker, zrušení a vyčerpání limitu |
+| 1D — společný trvalý runtime | Malé společné jádro běhů, fronty, pokusů a historie; worker, ověřená identita, lease/fencing, čekání/obnova, limity a ovládání. Jediný školní adaptér s fake modelem; [návrh](PR1D_PLAN.md) | Restart před/po účinku, nejasný COMMIT, duplicity, souběh, zastaralý worker, revokace, pozastavení/zrušení a limity; zachování invariantů PR 1A–1C |
 | 1E — model a celý scénář | OpenAI adapter, výběr iniciativy pro syntetické události, propojení přehledu běhu a schvalování | Událost bez jednotlivého příkazu vede k oprávněnému výsledku nebo nečinnosti/upřesnění; bezpečnostní i obsahové scénáře |
 
 Tabulka je návrh rozdělení, nikoli povinnost pěti přesně takto velkých PR. Před implementací lze části dále rozdělit při zachování závislostí a celkové akceptace. Trvalé schvalování předchází zápisu čekajícímu na souhlas; skutečné background účinky nesmějí předběhnout obnovu a limity. Nové migrace jsou součástí navazujících etap.
+
+### Akceptace PR 1D
+
+- Společná fronta, běhy, pokusy, lease a historie neobsahují školní parametry ani FK na školní grant/žádost. Typovaná relační vazba scénáře zachová úplnou autoritu, stabilní identitu návrhu a databázové invarianty PR 1A–1C.
+- Jediný školní handler používá stávající přípravu a `createSchoolTaskExecution`; nový účinek ověří runtime vlastnictví i doménová práva v téže transakci. Runtime úspěch se opírá o skutečný výsledek a pravdivé audity.
+- Samostatný Node worker nemá závislost na Next runtime ani cookie. Ověřit autentizaci, minimální DB oprávnění, souběžné claimy, limity a návrat starého workeru po expiraci lease; typový objekt není autentizace.
+- Jediný funkční scénář zůstává syntetický a deterministický. Obecná pravidla přechodů a claimů testovat bez školních dat; další produktový scénář, univerzální plugin SDK, event bus ani obecný workflow runner se neimplementují.
+- Čekání na přesný souhlas přežije restart bez otevřeného HTTP requestu či transakce. Malé ovládání na `/approvals` umožní pause/resume/cancel; logout podle zvoleného chování ruší jen session, ne běh. Revokace, ban a cancellation zastaví další práci a nepředstírají rollback potvrzeného účinku.
+- Testovat migraci z `0004`, obnovu syntetické DB, ztracenou odpověď po COMMIT a regresi přímých úkolů. Testy pouze nad izolovaným `TEST_DATABASE_URL`, v CI Node 24/26. Žádný veřejný enqueue/execute bypass ani automatický seed.
+
+PR 1E doplní modelový adapter, výběr iniciativy a úplné propojení přehledu se schvalováním. PR 1D ověřuje infrastrukturu, nikoli obsahovou kvalitu LLM nebo hotovou univerzální autonomii.
 
 ### Akceptace celku
 

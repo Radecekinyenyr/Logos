@@ -14,6 +14,7 @@
 ## Architektura a jednoduchost
 
 - UI volá aplikační služby; ty koordinují doménu a adaptéry konektorů/úložiště. `packages/core` drží doménové typy, kontrakty a čistou logiku bez importů Reactu, Next.js, databázových klientů či SDK poskytovatelů. Konkrétní infrastruktura zůstává za adaptéry mimo doménu; nové vrstvy přidávej pro konkrétní odpovědnost.
+- Společnou infrastrukturu běhů, fronty, obnovy, limitů a auditu bez konkrétního zdůvodnění nevazuj na jediný scénář, zdroj či poskytovatele. Doménové záměry a autorizační invarianty zachovej konkrétní; rozšiřitelnost sama neodůvodňuje obecný plugin framework ani implementaci dalších scénářů.
 - Odděluj workflow editor od vykonávání. Běh je svázaný s konkrétní verzí definice; úprava editoru nesmí změnit běžící workflow. Původní archiv a odvozené AI poznatky uchovávej odděleně s dohledatelným původem.
 - Preferuj existující vzory a závislosti. Novou knihovnu či abstrakci zdůvodni konkrétní potřebou; nepřidávej mikroservisy, message broker, vector DB ani agent framework bez doložené potřeby. Vynech nesouvisející refaktoring, plošné upgrady a přípravu neobjednaných funkcí.
 - Zachovej schválený tmavý monochromatický směr UI a samostatné obrazovky. Text UI piš česky, identifikátory API a kódu anglicky.
