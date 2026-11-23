@@ -13,8 +13,7 @@ export interface SchoolTaskPreparationStore {
  */
 export function createSchoolTaskPreparation(store: SchoolTaskPreparationStore) {
   return {
-    async prepare(ownerId: string, grantId: string, prepare: (binding: SchoolTaskPreparation, body: string) => Promise<unknown>) {
-      const intentId = randomUUID();
+    async prepare(ownerId: string, grantId: string, prepare: (binding: SchoolTaskPreparation, body: string) => Promise<unknown>, intentId: string = randomUUID()) {
       let body = '';
       const result = await evaluateSchoolTaskDraft(intentId, {
         nowMs: () => Date.now(),

@@ -187,40 +187,43 @@ export function postgresSchoolTaskPreparation(pool: Pool) {
           privateSchoolTaskDraftAllowed: s.draftAllowed && !s.revokedAt }] } };
     },
     async persist(draft: SchoolTaskDraftIntent) {
-      const { ownerId, grantId, id: intentId } = draft;
-      return transaction(pool, ownerId, null, async client => {
-        const g = await grant(client, ownerId, grantId);
-        const s = await source(client, ownerId, g.sourceId);
-        const time = await now(client);
-        if (!allowed(s, g, g.expiresAt, time)) throw new ApprovalError('authority_expired');
-        if (draft.capability !== 'tasks.draft' || draft.operation !== 'draft' || draft.purpose !== 'prepare_school_task_draft' ||
-            draft.resourceRef !== 'local.tasks' || draft.audience !== 'owner' || draft.initiatedBy !== 'assistant' ||
-            draft.authorizationBasis !== 'delegated_grant' || draft.source.ref !== s.ref || draft.source.version !== s.version) {
-          throw new ApprovalError('forbidden');
-        }
-        const parameters = parseTaskDraft(draft.parameters);
-        await client.query(`INSERT INTO "schoolTaskProposal" (id, "ownerId", "sourceId") VALUES ($1,$2,$3)
-          ON CONFLICT ("ownerId", "sourceId", purpose) DO NOTHING`, [randomUUID(), ownerId, s.id]);
-        const proposal = (await client.query<{ id: string }>('SELECT id FROM "schoolTaskProposal" WHERE "ownerId" = $1 AND "sourceId" = $2', [ownerId, s.id])).rows[0];
-        const previous = (await client.query<RequestRow>(`SELECT ${requestColumns} FROM "schoolTaskIntent" i
-          JOIN "schoolTaskRequest" r ON r.id = i.id WHERE i."proposalId" = $1 ORDER BY i.revision DESC LIMIT 1`, [proposal.id])).rows[0];
-        if (previous) {
-          if (previous.title === parameters.title && previous.dueDate === parameters.dueDate && previous.grantId === grantId) return previous.id;
-          if (previous.decision || previous.withdrawnAt || previous.cancelledAt || previous.expiresAt.getTime() <= time) throw new ApprovalError('conflict');
-          await client.query('UPDATE "schoolTaskRequest" SET "cancelledAt" = clock_timestamp() WHERE id = $1', [previous.id]);
-          await audit(client, ownerId, previous.id, 'request.cancelled', 'superseded', true);
-        }
-        const intent: SchoolTaskCreateIntent = { id: intentId, ownerId, proposalId: proposal.id, revision: (previous?.revision ?? 0) + 1,
-          grantId, sourceId: s.id, sourceRef: s.ref, sourceVersion: s.version, purpose: schoolTaskEffect.purpose,
-          capability: 'tasks.create', operation: 'create', resourceRef: 'local.tasks', initiatedBy: 'assistant', parameters };
-        const hash = createHash('sha256').update(schoolTaskIntentEncoding(intent)).digest('hex');
-        await client.query(`INSERT INTO "schoolTaskIntent" (id, "ownerId", "sourceId", "proposalId", "grantId", revision, title, "dueDate", "intentHash")
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [intentId, ownerId, s.id, proposal.id, grantId, intent.revision, parameters.title, parameters.dueDate, hash]);
-        await client.query('INSERT INTO "schoolTaskRequest" (id, "ownerId", "expiresAt") VALUES ($1,$2,$3)',
-          [intentId, ownerId, new Date(Math.min(g.expiresAt.getTime(), time + 60 * 60 * 1000))]);
-        await audit(client, ownerId, intentId, 'intent.proposed', 'synthetic_preparation', true);
-        return intentId;
-      });
+      return transaction(pool, draft.ownerId, null, client => persistSchoolTaskDraft(client, draft));
     },
   };
+}
+
+/** Shared transaction body; callers hold the owner lock and enforce their entry authority. */
+export async function persistSchoolTaskDraft(client: PoolClient, draft: SchoolTaskDraftIntent): Promise<string> {
+  const { ownerId, grantId, id: intentId } = draft;
+  const g = await grant(client, ownerId, grantId);
+  const s = await source(client, ownerId, g.sourceId);
+  const time = await now(client);
+  if (!allowed(s, g, g.expiresAt, time)) throw new ApprovalError('authority_expired');
+  if (draft.capability !== 'tasks.draft' || draft.operation !== 'draft' || draft.purpose !== 'prepare_school_task_draft' ||
+      draft.resourceRef !== 'local.tasks' || draft.audience !== 'owner' || draft.initiatedBy !== 'assistant' ||
+      draft.authorizationBasis !== 'delegated_grant' || draft.source.ref !== s.ref || draft.source.version !== s.version) {
+    throw new ApprovalError('forbidden');
+  }
+  const parameters = parseTaskDraft(draft.parameters);
+  await client.query(`INSERT INTO "schoolTaskProposal" (id, "ownerId", "sourceId") VALUES ($1,$2,$3)
+    ON CONFLICT ("ownerId", "sourceId", purpose) DO NOTHING`, [randomUUID(), ownerId, s.id]);
+  const proposal = (await client.query<{ id: string }>('SELECT id FROM "schoolTaskProposal" WHERE "ownerId" = $1 AND "sourceId" = $2', [ownerId, s.id])).rows[0];
+  const previous = (await client.query<RequestRow>(`SELECT ${requestColumns} FROM "schoolTaskIntent" i
+    JOIN "schoolTaskRequest" r ON r.id = i.id WHERE i."proposalId" = $1 ORDER BY i.revision DESC LIMIT 1`, [proposal.id])).rows[0];
+  if (previous) {
+    if (previous.title === parameters.title && previous.dueDate === parameters.dueDate && previous.grantId === grantId) return previous.id;
+    if (previous.decision || previous.withdrawnAt || previous.cancelledAt || previous.expiresAt.getTime() <= time) throw new ApprovalError('conflict');
+    await client.query('UPDATE "schoolTaskRequest" SET "cancelledAt" = clock_timestamp() WHERE id = $1', [previous.id]);
+    await audit(client, ownerId, previous.id, 'request.cancelled', 'superseded', true);
+  }
+  const intent: SchoolTaskCreateIntent = { id: intentId, ownerId, proposalId: proposal.id, revision: (previous?.revision ?? 0) + 1,
+    grantId, sourceId: s.id, sourceRef: s.ref, sourceVersion: s.version, purpose: schoolTaskEffect.purpose,
+    capability: 'tasks.create', operation: 'create', resourceRef: 'local.tasks', initiatedBy: 'assistant', parameters };
+  const hash = createHash('sha256').update(schoolTaskIntentEncoding(intent)).digest('hex');
+  await client.query(`INSERT INTO "schoolTaskIntent" (id, "ownerId", "sourceId", "proposalId", "grantId", revision, title, "dueDate", "intentHash")
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [intentId, ownerId, s.id, proposal.id, grantId, intent.revision, parameters.title, parameters.dueDate, hash]);
+  await client.query('INSERT INTO "schoolTaskRequest" (id, "ownerId", "expiresAt") VALUES ($1,$2,$3)',
+    [intentId, ownerId, new Date(Math.min(g.expiresAt.getTime(), time + 60 * 60 * 1000))]);
+  await audit(client, ownerId, intentId, 'intent.proposed', 'synthetic_preparation', true);
+  return intentId;
 }

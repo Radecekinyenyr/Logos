@@ -6,7 +6,7 @@
 
 - **Požadavek:** univerzální modulární platforma pro reaktivní, proaktivní a dlouhodobou cílovou autonomii pod kontrolou uživatele; různorodé podporované zdroje, ruční i agentní automatizace, specializované zpracování, izolovaná tvorba a vyměnitelné modely.
 - **Doporučené řešení:** malé společné perzistentní runtime jádro se scénářovými adaptéry, společné řízené aplikační služby, PostgreSQL fronta a worker v modulárním monolitu. PR 1D jej ověří jediným syntetickým školním scénářem; konkrétní návrh je v [PR1D_PLAN.md](PR1D_PLAN.md).
-- **Implementováno:** autentizační základ, přímé místní úkoly s auditem a idempotencí, lineární validátor workflow a úzké pravidlo PR 1A pro návrh soukromého místního úkolu ze syntetické školní zprávy. PR 1B doplňuje úzké trvalé granty a rozhodnutí pro syntetické školní úkoly bez účinku podle [APPROVALS.md](APPROVALS.md). PR 1C doplňuje [řízený místní účinek](EXECUTION.md) s testovací identitou, bez produkčního spouštěče. AI, obecné schvalování, worker, konektory, cíle a sandbox implementované nejsou; viz [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Implementováno:** autentizační základ, přímé místní úkoly s auditem a idempotencí, lineární validátor workflow a úzké pravidlo PR 1A pro návrh soukromého místního úkolu ze syntetické školní zprávy. PR 1B doplňuje úzké trvalé granty a rozhodnutí pro syntetické školní úkoly bez účinku podle [APPROVALS.md](APPROVALS.md). PR 1C doplňuje [řízený místní účinek](EXECUTION.md) s testovací identitou, bez produkčního spouštěče. PR 1D implementuje společný runtime a autentizovaný worker s deterministickým fake podle [RUNTIME.md](RUNTIME.md). Skutečný model, obecné schvalování, konektory, cíle a sandbox implementované nejsou; viz [ARCHITECTURE.md](ARCHITECTURE.md).
 - **Otevřené otázky:** §10. Schválená ADR mají přednost; pracovní technologické volby zůstávají `Provisional` podle [DECISIONS.md](DECISIONS.md).
 
 Bezpečnostní pravidla jsou autoritativně v [SECURITY.md](SECURITY.md), pořadí a akceptační kritéria v [ROADMAP.md](ROADMAP.md). Nezavádět samostatné služby nebo univerzální agentní framework jen podle názvů odpovědností níže.
@@ -187,7 +187,7 @@ Vedle technických testů měřit užitečnost iniciativ, nutné opravy, přehl�
 | Rozhodnutí | Doporučení / okamžik uzavření |
 |---|---|
 | Výchozí granty | V prvním řezu explicitní účel, zdroje, operace a limity; nejprve schvalovací cesta, poté omezený grant |
-| Odhlášení vs. autonomie | Uživatel při plánování PR 1D zvolil: logout ruší pouze interaktivní session, běhy pokračují v platném pověření. PR 1D má přidat pozastavení, pokračování a zrušení běhu na `/approvals`; zákaz účtu a revokace blokují další práci. Runtime ani toto ovládání zatím nejsou implementované |
+| Odhlášení vs. autonomie | Uživatel při plánování PR 1D zvolil: logout ruší pouze interaktivní session, běhy pokračují v platném pověření. PR 1D má přidat pozastavení, pokračování a zrušení běhu na `/approvals`; zákaz účtu a revokace blokují další práci. Runtime i ovládání implementuje PR 1D; ověření a provozní hranice jsou v RUNTIME.md |
 | Nové nezávislé cíle | Výchozí návrh uživateli; automatická aktivace jen podle předem výslovného pověření |
 | Odvozená data | Vymezit povolené účely, publikum a řešení smíšených zdrojů před jejich použitím; minimální postup v SECURITY.md |
 | Modelové zpracování | Před reálnými daty stanovit povolené poskytovatele, zdroje, retenci a fallback |

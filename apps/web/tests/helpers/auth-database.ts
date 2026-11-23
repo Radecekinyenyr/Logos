@@ -30,7 +30,10 @@ export async function createAuthDatabase({ migrate = true }: { migrate?: boolean
   const pool = new Pool({ connectionString, options: `-c search_path=${schema}`, max: 8, connectionTimeoutMillis: 5_000 });
   try {
     await administration.query(`CREATE SCHEMA "${schema}"`);
-    if (migrate) await applyMigrations(pool);
+    if (migrate) {
+      await applyMigrations(pool);
+      await pool.query(`INSERT INTO "runtimePrincipal"(login,kind) VALUES (session_user,'fixture') ON CONFLICT DO NOTHING`);
+    }
   } catch (error) {
     await pool.end();
     await administration.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

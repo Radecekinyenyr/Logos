@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { ApprovalError, parseTaskDraft, schoolTaskEffect, schoolTaskExecutionAllowed, schoolTaskIntentEncoding,
   taskInputEncoding, type SchoolTaskExecutionStore, type SchoolTaskExecutionFacts } from '@logos/core';
-import { schoolTaskTransaction } from './postgres-school-task-transaction';
+import { fence, fenceTime, finishRuntime, runtimeTransaction } from './postgres-runtime-transaction';
+import { parseRuntimeClaim } from './postgres-runtime-identity';
 
 type Row = {
   id: string; ownerId: string; sourceId: string; proposalId: string; grantId: string; revision: number;
@@ -18,10 +19,15 @@ async function deadlines(client: PoolClient, requestId: string): Promise<boolean
 }
 
 /** Internal SQL adapter. Only the authenticated application use case may call this. */
-export function postgresSchoolTaskExecution(pool: Pool): SchoolTaskExecutionStore {
+export function postgresSchoolTaskExecution(pool: Pool, principal: string): SchoolTaskExecutionStore {
   return {
     async execute(actor, command) {
-      const result = await schoolTaskTransaction(pool, actor.ownerId, null, async client => {
+      const claim = parseRuntimeClaim(actor.runtime);
+      const result = await runtimeTransaction(pool, async client => {
+        const run = await fence(client, principal, claim, 'execute');
+        if (run.ownerId !== actor.ownerId) throw new ApprovalError('forbidden');
+        const binding = (await client.query('SELECT * FROM "schoolTaskRunBinding" WHERE "runId"=$1',[run.id])).rows[0];
+        if (binding.requestId !== command.requestId || binding.grantId !== actor.grantId) throw new ApprovalError('forbidden');
         const rows = await client.query<Row>(`SELECT i.*, to_char(i."dueDate", 'YYYY-MM-DD') AS "dueDate",
           s.ref AS "sourceRef", s.version AS "sourceVersion", g.purpose, g."draftCapability", g."effectCapability",
           g."approvalRequired", g."maxEffects", s.readable, s."draftAllowed", s."createAllowed",
@@ -43,6 +49,7 @@ export function postgresSchoolTaskExecution(pool: Pool): SchoolTaskExecutionStor
             (id, "ownerId", "actorId", "actorKind", "subjectId", "eventType", reason, "correlationId")
             VALUES ($1,$2,NULL,'application',$3,'execution.denied',$4,$5)`,
           [randomUUID(), actor.ownerId, r.id, code, randomUUID()]);
+          await finishRuntime(client,run,'failed',code === 'conflict' ? 'conflict' : 'authority');
           return new ApprovalError(code);
         };
         const parameters = parseTaskDraft({ title: r.title, dueDate: r.dueDate });
@@ -73,14 +80,14 @@ export function postgresSchoolTaskExecution(pool: Pool): SchoolTaskExecutionStor
           VALUES ($1,$2,$3,$4,'school_task_proposal',$5,$6,clock_timestamp())`,
         [taskId, actor.ownerId, parameters.title, parameters.dueDate, r.proposalId, inputHash]);
         // Check after a potentially blocked task insert, before the DB authority guard.
-        if (!await deadlines(client, r.id)) {
+        if (!await deadlines(client, r.id) || !await fenceTime(client,run)) {
           await client.query('ROLLBACK TO SAVEPOINT local_effect');
           return deny('authority_expired');
         }
         const execution = (await client.query<Execution>(`INSERT INTO "schoolTaskExecution"
-          (id, "ownerId", "sourceId", "proposalId", "grantId", "requestId", "taskId", "executorId")
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [executionId, actor.ownerId, r.sourceId, r.proposalId, r.grantId, r.id, taskId, actor.executorId])).rows[0];
+          (id, "ownerId", "sourceId", "proposalId", "grantId", "requestId", "taskId", "executorId", "runId", generation)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [executionId, actor.ownerId, r.sourceId, r.proposalId, r.grantId, r.id, taskId, actor.executorId, run.id, run.generation])).rows[0];
         await client.query(`INSERT INTO "taskAuditEvent"
           (id, "correlationId", "actorId", "actorKind", "taskId", "actionRequestId", "executionId", "eventType", operation, status, "authorizationBasis", "createdAt")
           VALUES ($1,$2,NULL,'application',$3,$4,$2,'task.created','tasks.create','succeeded','delegated_grant',$5)`,
@@ -89,9 +96,11 @@ export function postgresSchoolTaskExecution(pool: Pool): SchoolTaskExecutionStor
           (id, "ownerId", "actorId", "actorKind", "subjectId", "eventType", reason, "correlationId", "executionId", "createdAt")
           VALUES ($1,$2,NULL,'application',$3,'execution.succeeded','approved_effect',$4,$4,$5)`,
         [randomUUID(), actor.ownerId, r.id, executionId, execution.completedAt]);
+        await client.query('UPDATE "schoolTaskRunBinding" SET "executionId"=$2 WHERE "runId"=$1',[run.id,executionId]);
+        await finishRuntime(client,run,'succeeded','completed');
         // Force deferred integrity checks before the final deadline gate.
         await client.query('SET CONSTRAINTS ALL IMMEDIATE');
-        if (!await deadlines(client, r.id)) {
+        if (!await deadlines(client, r.id) || !await fenceTime(client,run)) {
           await client.query('ROLLBACK TO SAVEPOINT local_effect');
           return deny('authority_expired');
         }

@@ -6,9 +6,13 @@ Implementace jednoho scénáře: přesně schválený syntetický školní návr
 
 `createSchoolTaskExecution` má povinný `authenticateInvocation`. Command obsahuje pouze `requestId` a `intentHash`; ostatní pole odmítá. Verifier určuje identitu aplikace, vlastníka, účel, grant a přesnou žádost. Identita nesmí být odvozena z commandu, cookie, modelového textu nebo prostého typového přetypování.
 
-**V PR 1C existuje pouze testovací composition.** Testovací harness registruje neprůhledný objekt v lokálním WeakMap a porovnává identitu objektu. Je to syntetická náhrada autentizace pro izolované testy, nikoli implementace produkční background identity. V `src/lib`, Server Actions ani HTTP routách není vykonavatel složen nebo exportován. Neexistuje produkční bypass, automatický seed, spouštěcí tlačítko ani přepínač dovolující syntetické vykonání.
+**Historický stav PR 1C:** existovala pouze testovací composition. Unit testovací harness registruje neprůhledný objekt v lokálním WeakMap a porovnává identitu objektu. Je to syntetická náhrada autentizace pro izolované testy, nikoli implementace produkční background identity. V `src/lib`, Server Actions ani HTTP routách není vykonavatel složen nebo exportován. Neexistuje produkční bypass, automatický seed, spouštěcí tlačítko ani přepínač dovolující syntetické vykonání.
 
-Před dalším PR musí skutečný verifier ověřit runtime a trvalý běh. Worker, fronta, lease, cancellation běhu, retry orchestrace a chování logoutu vůči autonomii patří do PR 1D. Modelový adapter, iniciativa a celý scénář patří do PR 1E. Nyní se neukládá uživatelská cookie jako autorita vykonavatele a nevyrábí se fiktivní ID běhu.
+Tento historický požadavek PR 1C nyní realizuje verifier PR 1D ověřující runtime a trvalý běh. Worker, fronta, lease, cancellation běhu, retry orchestrace a chování logoutu vůči autonomii patří do PR 1D. Modelový adapter, iniciativa a celý scénář patří do PR 1E. Nyní se neukládá uživatelská cookie jako autorita vykonavatele a nevyrábí se fiktivní ID běhu.
+
+## Návaznost PR 1D
+
+Nové účinky používají skutečný omezený PostgreSQL LOGIN a claim s run/instance/generací a náhodným dokladem. SQL adapter ověřuje fence uvnitř transakce, potvrzuje binding, pokus a runtime audit společně s původním účinkem. Nový execution bez runtime vazby DB odmítne; historické výsledky zůstávají NULL a jejich historie se nepřepisuje. Restart čte atomický checkpoint a samostatný receipt bez požadavku na zaniklý lease. Ban/demotion blokuje i receipt. Integrační a browser testy používají omezený LOGIN, WeakMap jen unit fake store. Aktuální postup a výsledky jsou v [RUNTIME.md](RUNTIME.md) a [PR1D_REVIEW.md](PR1D_REVIEW.md).
 
 ## Autorizační kontrakt
 
@@ -41,7 +45,7 @@ Pokud během zápisů vyprší platnost, savepoint vrátí všechny části úč
 
 Chyba spojení při COMMIT **neznamená, že účinek nenastal**. Služba vrátí `unavailable`, nikdy výrok o jistém neprovedení. Volající musí opakovat stejnou žádost a hash; nevytvářet nový grant, návrh ani klíč.
 
-Pokud se COMMIT nepotvrdil, identický retry může vytvořit účinek při stále platné autoritě. Pokud se potvrdil, vrátí původní ID výsledku/úkolu a čas, i když mezitím grant/request expiroval nebo byl zdroj/grant odvolán. Tato cesta je čtením potvrzení bez obsahu zdroje a znovu ověřuje identitu, vlastníka a přesnou vazbu. Ban či odebrání role blokují i toto čtení. Retry nepřidává audit úspěchu ani nečerpá další účinek. Automatická retry smyčka není implementována.
+Pokud se COMMIT nepotvrdil, identický retry může vytvořit účinek při stále platné autoritě. Pokud se potvrdil, vrátí původní ID výsledku/úkolu a čas, i když mezitím grant/request expiroval nebo byl zdroj/grant odvolán. Tato cesta je čtením potvrzení bez obsahu zdroje a znovu ověřuje identitu, vlastníka a přesnou vazbu. Ban či odebrání role blokují i toto čtení. Retry nepřidává audit úspěchu ani nečerpá další účinek. PR 1D doplňuje omezené retry a obnovu přes trvalý checkpoint; potvrzení po restartu čte samostatná receipt cesta podle [RUNTIME.md](RUNTIME.md).
 
 ## Revokace a UI
 

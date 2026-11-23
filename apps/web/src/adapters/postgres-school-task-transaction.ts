@@ -10,8 +10,8 @@ export async function schoolTaskTransaction<T>(pool: Pool, ownerId: string, sess
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    const owner = await client.query('SELECT id FROM "user" WHERE id = $1 AND role = \'admin\' AND banned IS NOT TRUE FOR UPDATE', [ownerId]);
-    if (!owner.rowCount) throw new ApprovalError('forbidden');
+    const owner = await client.query<{ status: string }>('SELECT logos_lock_owner($1,false) AS status', [ownerId]);
+    if (owner.rows[0].status !== 'active') throw new ApprovalError('forbidden');
     if (sessionId !== null) {
       const session = await client.query(`SELECT id FROM "session" WHERE id = $1 AND "userId" = $2
         AND "expiresAt" > clock_timestamp() FOR SHARE`, [sessionId, ownerId]);

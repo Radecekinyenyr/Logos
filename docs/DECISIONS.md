@@ -65,7 +65,7 @@ Konkrétní SQL ochrany, kontrakty a provozní omezení popisuje [EXECUTION.md](
 
 ## ADR-016 — Malé společné runtime jádro a konkrétní doménové adaptéry
 
-**Stav: Provisional — technický návrh, dosud neimplementováno.** Dne 21. 11. 2026 uživatel výslovně zadal zakotvit univerzální, modulární a rozšiřitelnou platformu a přehodnotit scénářovou vazbu PR 1D. Tento produktový požadavek neopravňuje implementovat nové konektory ani nemění stav ADR-001 až ADR-015.
+**Stav: Provisional — technický směr implementovaný v PR 1D, čeká na nezávislou revizi.** Dne 21. 11. 2026 uživatel výslovně zadal zakotvit univerzální, modulární a rozšiřitelnou platformu a přehodnotit scénářovou vazbu PR 1D. Tento produktový požadavek neopravňuje implementovat nové konektory ani nemění stav ADR-001 až ADR-015.
 
 Společné mechanismy životního cyklu, fronty, pokusů, vlastnictví, rozpočtů a historie běhu nemají bez konkrétního důvodu záviset na školním úkolu, konektoru nebo poskytovateli AI. Doporučení pro PR 1D je malé společné jádro a jeden staticky připojený školní adaptér. Záměr, grant, zdroj, rozhodnutí a skutečný výsledek zůstávají doménovými záznamy s typovanou relační vazbou na běh; obecný runtime stav není autorizace. Bezpečnostní invarianty PR 1A–1C ani jejich schválené hranice se nezobecňují do volného payloadu.
 
@@ -73,8 +73,12 @@ Zůstává modulární monolit, PostgreSQL a samostatný Node worker ze stejnéh
 
 Důvod: ponechat relační kontroly a úzký první scénář, ale neopakovat frontu a fencing při každé nové doméně. Cena: jedna explicitní vazba navíc a testy oddělení odpovědností. Návrh se musí prokázat negativními SQL testy, omezenou DB rolí, procesovými testy obnovy a atomickou integrací s PR 1C. Porovnání variant, implementační postup a rizika jsou v [revizi plánu PR 1D](PR1D_PLAN.md).
 
-**Navazující produktové rozhodnutí pro PR 1D:** uživatel v plánovací diskusi zvolil, že logout ruší interaktivní session a běhy pokračují; pozastavení, pokračování a zrušení budou samostatné ovladače na `/approvals`. Ban, odebrání role a revokace nadále blokují další práci. Tím se pro tento řez uzavírá dřívější otevřená otázka logoutu; historický text Approved ADR-012 se nepřepisuje. Toto chování runtime zatím není implementované.
+**Navazující produktové rozhodnutí pro PR 1D:** uživatel v plánovací diskusi zvolil, že logout ruší interaktivní session a běhy pokračují; pozastavení, pokračování a zrušení budou samostatné ovladače na `/approvals`. Ban, odebrání role a revokace nadále blokují další práci. Tím se pro tento řez uzavírá dřívější otevřená otázka logoutu; historický text Approved ADR-012 se nepřepisuje. PR 1D toto chování implementuje pro syntetický scénář podle [RUNTIME.md](RUNTIME.md).
 
 ## Revizní pravidlo
 
 Rozhodnutí měnit při existujícím problému a s popisem dopadů; verzovat v Gitu. Není dovoleno přiřazovat status 'Approved' pouhému návrhu assistantova technologického stacku.
+
+## Implementační upřesnění PR 1D — 22. 11. 2026
+
+Bez změny stavů Approved ADR: lease je od prvního claimu omezen deadlinem pokusu; pause/resume čekajícího běhu zachovává trvalé čekání na původní žádost; runtime audity se vytvářejí DB triggerem ve stejné transakci, nikoli volitelným aplikačním callbackem. Provisioning má samostatnou tabulku principalů a NOLOGIN owner-lock roli. Restore test nepřenáší ACL a před workerem auditovaně zneplatňuje staré claimy. Zdůvodnění, kontrakty a provozní hranice: [RUNTIME.md](RUNTIME.md). Nejde o schválení nasazení, obecných konektorů či dalších scénářů.

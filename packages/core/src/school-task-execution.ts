@@ -1,3 +1,4 @@
+import type { RuntimeClaim } from './runtime.js';
 import { ApprovalError, approvalId, exactFields } from './approvals.js';
 
 export type SchoolTaskExecutionCommand = { requestId: string; intentHash: string };
@@ -5,6 +6,7 @@ export type SchoolTaskExecutionCommand = { requestId: string; intentHash: string
 export type SchoolTaskExecutor = {
   executorId: string; ownerId: string; grantId: string; requestId: string;
   purpose: 'create_private_school_task';
+  runtime?: RuntimeClaim;
 };
 export type SchoolTaskExecutionReceipt = {
   outcome: 'created' | 'replayed'; executionId: string; requestId: string; taskId: string; completedAt: string;

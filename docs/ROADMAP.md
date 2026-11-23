@@ -103,3 +103,7 @@ Teams, autonomní code review, více agentů, vektorová DB a znalostní graf ne
 - Žádné citlivé údaje v logu, fixture nebo repozitáři.
 - Kontroly podle [AGENTS.md](../AGENTS.md); u čisté dokumentace odkazy, konzistence a diff bez nutnosti aplikačních testů.
 - Rozlišit implementaci, doložené aktuální ověření a dosud chybějící části; vlastní kontrolu nezaměnit za nezávislé review.
+
+## Stav PR 1D — 22. 11. 2026
+
+Společné runtime jádro, samostatný autentizovaný worker, atomická návaznost PR 1C, fake školní adaptér a ovládání jsou implementované na pracovní větvi k nezávislé revizi. Nejde o nasazení ani PR 1E. Kontrakt a bezpečné spuštění: [RUNTIME.md](RUNTIME.md). Doložené testy, odchylky a omezení: [PR1D_REVIEW.md](PR1D_REVIEW.md).
