@@ -1,5 +1,7 @@
 # PR 1D — implementace k nezávislé revizi
 
+Navazující cílená revize z 23. 11. 2026 potvrdila a opravila dva P1 nálezy a jeden P2 nález. Aktuální opravy a výsledky jsou v [PR1D_SECURITY_REVIEW.md](PR1D_SECURITY_REVIEW.md); níže zůstává historický report původních tří commitů.
+
 Datum: 22. 11. 2026. Výchozí `origin/main`: `44a1023` (sloučené PR #8). Větev: `feat/pr1d-autonomous-runtime`. Při zahájení byl strom čistý. Žádný push, PR, merge, nasazení ani migrace běžné DB.
 
 ## Dokončený rozsah

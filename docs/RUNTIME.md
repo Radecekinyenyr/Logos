@@ -83,3 +83,7 @@ Návrat je obnova předmigrační zálohy s odpovídajícím checkoutem; žádn�
 ## Ověření a omezení
 
 Aktuální naměřené výsledky a úplný seznam souborů jsou v [PR1D_REVIEW.md](PR1D_REVIEW.md). Vlastní kontrola diffu není nezávislé bezpečnostní review. Žádné reálné účty, migrace běžné DB, produkční služba, push ani PR nebyly autorizovány. Před skutečnými daty zůstávají gates záloh, retence, TLS/VPN, monitoringu a obnovy přístupu podle [SECURITY.md](SECURITY.md).
+
+## Navazující bezpečnostní oprava
+
+Migrace `0006-school-runtime-write-guards.sql` chrání také samotné přípravné INSERTy a cancellation před vynecháním auditu. Worker musí potvrdit školní binding, checkpoint a příslušné audity v téže kořenové transakci. Enqueue duplicate vyžaduje původní grantId. Reprodukce, migrační postup a omezení jsou v [PR1D_SECURITY_REVIEW.md](PR1D_SECURITY_REVIEW.md). Migrace 0001–0005 se nepřepisují; runner po schválení upgradu aplikuje i 0006.
