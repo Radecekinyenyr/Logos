@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { ApprovalError, terminalRun, type RuntimeClaim, type SchoolTaskExecutor } from '@logos/core';
+import { ApprovalError, approvalId, terminalRun, type RuntimeClaim, type SchoolTaskExecutor } from '@logos/core';
 import { createSchoolTaskPreparation } from '../application/school-task-preparation';
 import { persistSchoolTaskDraft, postgresSchoolTaskPreparation } from './postgres-approvals';
 import { parseRuntimeClaim, requireRuntimePrincipal } from './postgres-runtime-identity';
@@ -12,11 +12,15 @@ export function postgresSchoolTaskRun(pool: Pool, principal: string) {
   return {
     /** Internal authenticated ingress only. Stable source identity determines deduplication. */
     async enqueue(ownerId: string, sourceId: string, grantId: string) {
+      grantId=approvalId(grantId);
       return runtimeTransaction(pool,async client => {
         await requireRuntimePrincipal(client,principal);
         if ((await client.query('SELECT logos_lock_owner($1,false) AS status',[ownerId])).rows[0].status!=='active') throw new ApprovalError('forbidden');
-        const existing=(await client.query('SELECT "runId" FROM "schoolTaskRunBinding" WHERE "ownerId"=$1 AND "sourceId"=$2',[ownerId,sourceId])).rows[0];
-        if (existing) return {outcome:'duplicate' as const,runId:existing.runId as string};
+        const existing=(await client.query('SELECT "runId","grantId" FROM "schoolTaskRunBinding" WHERE "ownerId"=$1 AND "sourceId"=$2',[ownerId,sourceId])).rows[0];
+        if (existing) {
+          if(existing.grantId!==grantId)throw new ApprovalError('conflict');
+          return {outcome:'duplicate' as const,runId:existing.runId as string};
+        }
         const effect=(await client.query('SELECT id FROM "schoolTaskExecution" WHERE "ownerId"=$1 AND "sourceId"=$2',[ownerId,sourceId])).rows[0];
         if (effect) return {outcome:'already_executed' as const,executionId:effect.id as string};
         const authority=(await client.query<{expiresAt:Date; bytes:number}>(`SELECT g."expiresAt",octet_length(s.body) AS bytes FROM "schoolTaskGrant" g

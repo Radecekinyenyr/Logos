@@ -26,10 +26,10 @@ test('concurrent first migrations serialize and record each migration exactly on
     applyMigrations(database.pool),
   ]);
 
-  assert.deepEqual(results.flat(), ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql']);
+  assert.deepEqual(results.flat(), ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql']);
   assert.equal(results.filter(applied => applied.length > 0).length, 1);
   const history = await database.pool.query('SELECT name, checksum FROM "logosAuthMigration" ORDER BY name');
-  assert.equal(history.rowCount, 5);
+  assert.equal(history.rowCount, 6);
   assert.equal(history.rows[0].name, '0001-auth.sql');
   assert.match(history.rows[0].checksum, /^[a-f0-9]{64}$/);
   const tables = await database.pool.query(
@@ -56,7 +56,7 @@ test('upgrade from the original auth migration retains users, sessions and origi
   const sessions = (await database.pool.query('SELECT * FROM "session"')).rows;
   const history = (await database.pool.query('SELECT * FROM "logosAuthMigration"')).rows;
 
-  assert.deepEqual(await applyMigrations(database.pool), ['0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql']);
+  assert.deepEqual(await applyMigrations(database.pool), ['0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql']);
   assert.deepEqual(await applyMigrations(database.pool), []);
   assert.deepEqual((await database.pool.query('SELECT * FROM "user"')).rows, users);
   assert.ok(JSON.stringify((await database.pool.query('SELECT * FROM "session"')).rows) === JSON.stringify(sessions), 'upgrade must preserve sessions without printing credentials');
@@ -119,7 +119,7 @@ test('execution upgrade preserves historical tasks, audit values, authority and 
   await database.pool.query('UPDATE "schoolTaskGrant" SET "revokedAt"=clock_timestamp() WHERE id=$1', [grantId]);
   const tables = ['schoolTaskSource','schoolTaskGrant','schoolTaskProposal','schoolTaskIntent','schoolTaskRequest'];
   const snapshots = await Promise.all(tables.map(name => database.pool.query(`SELECT * FROM "${name}" ORDER BY id`)));
-  assert.deepEqual(await applyMigrations(database.pool), ['0004-school-task-execution.sql', '0005-runtime.sql']);
+  assert.deepEqual(await applyMigrations(database.pool), ['0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql']);
   assert.deepEqual(await applyMigrations(database.pool), []);
   assert.deepEqual((await database.pool.query('SELECT * FROM task')).rows.map(({ idempotencyScope, ...row }) => {
     assert.equal(idempotencyScope, 'direct_user_command'); return row;
@@ -131,7 +131,7 @@ test('execution upgrade preserves historical tasks, audit values, authority and 
   await database.pool.query(`INSERT INTO "runtimePrincipal"(login,kind) VALUES (session_user,'fixture') ON CONFLICT DO NOTHING`);
   const store = postgresTaskStore(database.pool);
   assert.equal((await store.create(ownerId, input)).id, taskId);
-  assert.deepEqual((await database.pool.query('SELECT * FROM "logosAuthMigration" WHERE name <> ALL($1::text[]) ORDER BY name', [['0004-school-task-execution.sql', '0005-runtime.sql']])).rows, history);
+  assert.deepEqual((await database.pool.query('SELECT * FROM "logosAuthMigration" WHERE name <> ALL($1::text[]) ORDER BY name', [['0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql']])).rows, history);
   await assert.rejects(database.pool.query('UPDATE "taskAuditEvent" SET status = \'succeeded\''), /append-only/);
 });
 
@@ -215,7 +215,7 @@ test('task-era upgrade still preserves pre-approval tasks and direct idempotence
     VALUES ($1,$2,$3,$4,'task.created','tasks.create','succeeded','direct_user_command')`, [randomUUID(),randomUUID(),user.id,taskId]);
   const audit = (await database.pool.query('SELECT * FROM "taskAuditEvent"')).rows;
   const history = (await database.pool.query('SELECT * FROM "logosAuthMigration" ORDER BY name')).rows;
-  assert.deepEqual(await applyMigrations(database.pool), ['0003-approvals.sql','0004-school-task-execution.sql', '0005-runtime.sql']);
+  assert.deepEqual(await applyMigrations(database.pool), ['0003-approvals.sql','0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql']);
   assert.deepEqual((await database.pool.query('SELECT * FROM "taskAuditEvent"')).rows.map(row => {
     const original = { ...row }; delete original.actorKind; delete original.executionId; return original;
   }), audit);
@@ -268,7 +268,7 @@ test('0004 completed effects and both audits survive 0005 byte-for-byte without 
   const tables=['task','taskAuditEvent','authorityAuditEvent','schoolTaskExecution'];
   const before=await Promise.all(tables.map(table=>database.pool.query(`SELECT * FROM "${table}"`)));
   const history=(await database.pool.query('SELECT * FROM "logosAuthMigration" ORDER BY name')).rows;
-  assert.deepEqual(await applyMigrations(database.pool),['0005-runtime.sql']);
+  assert.deepEqual(await applyMigrations(database.pool),['0005-runtime.sql', '0006-school-runtime-write-guards.sql']);
   for(const [index,table] of tables.entries()) {
     const rows=(await database.pool.query(`SELECT * FROM "${table}"`)).rows.map(row=> {
       if(table==='schoolTaskExecution'){assert.equal(row.runId,null);assert.equal(row.generation,null);delete row.runId;delete row.generation;}
@@ -277,5 +277,25 @@ test('0004 completed effects and both audits survive 0005 byte-for-byte without 
     assert.deepEqual(rows,before[index].rows);
   }
   assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM "runtimeRun"')).rows[0].n,0);
-  assert.deepEqual((await database.pool.query('SELECT * FROM "logosAuthMigration" WHERE name<>\'0005-runtime.sql\' ORDER BY name')).rows,history);
+  assert.deepEqual((await database.pool.query('SELECT * FROM "logosAuthMigration" WHERE name NOT IN (\'0005-runtime.sql\',\'0006-school-runtime-write-guards.sql\') ORDER BY name')).rows,history);
+});
+
+
+test('0005 to 0006 upgrade is atomic, repeatable and retains existing history',async t=> {
+  const db=await createAuthDatabase({migrate:false});t.after(()=>db.close());
+  await db.pool.query('CREATE TABLE "logosAuthMigration"(name text PRIMARY KEY,checksum text NOT NULL,"appliedAt" timestamptz NOT NULL DEFAULT clock_timestamp())');
+  for(const name of ['0001-auth.sql','0002-tasks.sql','0003-approvals.sql','0004-school-task-execution.sql','0005-runtime.sql']) {
+    const sql=await readFile(new URL(`../migrations/${name}`,import.meta.url),'utf8');
+    await db.pool.query(sql.replaceAll('__LOGOS_SCHEMA__','"'+db.schema+'"'));
+    await db.pool.query('INSERT INTO "logosAuthMigration"(name,checksum) VALUES ($1,$2)',[name,createHash('sha256').update(sql).digest('hex')]);
+  }
+  const history=(await db.pool.query('SELECT * FROM "logosAuthMigration" ORDER BY name')).rows;
+  await db.pool.query(`CREATE TRIGGER "schoolTaskIntent_runtime_write" BEFORE INSERT ON "schoolTaskIntent" FOR EACH STATEMENT EXECUTE FUNCTION logos_immutable_approval_record()`);
+  await assert.rejects(applyMigrations(db.pool),/already exists/);
+  assert.equal((await db.pool.query("SELECT to_regprocedure('logos_worker_preparation_complete()') AS fn")).rows[0].fn,null);
+  assert.deepEqual((await db.pool.query('SELECT * FROM "logosAuthMigration" ORDER BY name')).rows,history);
+  await db.pool.query('DROP TRIGGER "schoolTaskIntent_runtime_write" ON "schoolTaskIntent"');
+  assert.deepEqual(await applyMigrations(db.pool),['0006-school-runtime-write-guards.sql']);
+  assert.deepEqual(await applyMigrations(db.pool),[]);
+  assert.deepEqual((await db.pool.query(`SELECT * FROM "logosAuthMigration" WHERE name<>'0006-school-runtime-write-guards.sql' ORDER BY name`)).rows,history);
 });

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
 
-const migrationFiles = ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql'] as const;
+const migrationFiles = ['0001-auth.sql', '0002-tasks.sql', '0003-approvals.sql', '0004-school-task-execution.sql', '0005-runtime.sql', '0006-school-runtime-write-guards.sql'] as const;
 const authTables = ['user', 'session', 'account', 'verification', 'rateLimit'];
 
 /**
