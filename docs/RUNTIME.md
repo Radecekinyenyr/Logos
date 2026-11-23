@@ -67,7 +67,7 @@ npm run test:e2e
 
 Restore test použije PG17 `pg_dump`/`pg_restore` z uvedeného kontejneru, nebo lokální klienty, není-li proměnná nastavená. Vytváří další náhodnou `_test` DB a uklidí ji. Přístupy jdou pouze prostředím. Browser test vytváří vlastní schéma/role a soubor 0600, který uklidí; nemá testovací HTTP bypass. Při nedostupném stažení Playwright lze použít dokumentované `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
 
-Sestavený worker se spouští `npm run worker:start -w @logos/web` s `LOGOS_WORKER_DATABASE_URL`, `LOGOS_WORKER_PRINCIPAL` a volitelným `LOGOS_WORKER_SCHEMA`. Nevyžaduje Next.js ani tsx za běhu. Prázdnou frontu sám nenaplní. Pro konkrétní syntetický průchod použij integrační/procesové testy; běžná DB se automaticky neseeduje.
+Sestavený worker se spouští `npm run worker:start -w @logos/web` s `LOGOS_WORKER_DATABASE_URL`, `LOGOS_WORKER_PRINCIPAL` a volitelným `LOGOS_WORKER_SCHEMA`. Název schématu zadávej bez SQL uvozovek, například `Logos`. Worker i provisioning zachovají přesnou velikost písmen. Nevyžaduje Next.js ani tsx za běhu. Prázdnou frontu sám nenaplní. Pro konkrétní syntetický průchod použij integrační/procesové testy; běžná DB se automaticky neseeduje.
 
 ## Migrace a provisioning až po samostatném schválení
 

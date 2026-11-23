@@ -9,7 +9,7 @@ async function main() {
   const valid=(v:string|undefined):v is string=>!!v&&/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(v);
   if(!connectionString||!valid(worker)||!valid(web)||!valid(lock)||!valid(schema)||new Set([worker,web,lock]).size!==3)throw new Error('invalid_configuration');
   const quote=(v:string)=>'"'+v.replaceAll('"','""')+'"';
-  const pool=new Pool({connectionString,max:1,options:`-c search_path=${schema}`,connectionTimeoutMillis:5000});
+  const pool=new Pool({connectionString,max:1,options:`-c search_path="${schema}"`,connectionTimeoutMillis:5000});
   const client=await pool.connect();
   try {
     await client.query('BEGIN');
